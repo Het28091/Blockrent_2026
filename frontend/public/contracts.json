@@ -1,0 +1,6 @@
+{
+  "marketplace": { "address": "", "abi": [] },
+  "escrow": { "address": "", "abi": [] },
+  "auction": { "address": "", "abi": [] },
+  "fractional": { "address": "", "abi": [] }
+}
