@@ -12,6 +12,7 @@ import { ethers } from "ethers";
 import { useAuth } from "../context/AuthContext";
 import { useContracts } from "../context/ContractContext";
 import { useToast } from "../context/ToastContext";
+import { parseBlockchainError } from "../utils/errorParser";
 import api from "../services/api";
 
 export default function AdminPanel() {
@@ -75,7 +76,7 @@ export default function AdminPanel() {
             showToast("Dispute resolved successfully!", "success");
             loadData();
         } catch (error) {
-            showToast(`Error: ${error.reason || error.message}`, "error");
+            showToast(parseBlockchainError(error, "Failed to resolve dispute."), "error");
         }
     };
 

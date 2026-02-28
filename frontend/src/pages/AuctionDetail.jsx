@@ -12,6 +12,7 @@ import { ethers } from "ethers";
 import { useAuth } from "../context/AuthContext";
 import { useContracts } from "../context/ContractContext";
 import { useToast } from "../context/ToastContext";
+import { parseBlockchainError } from "../utils/errorParser";
 import api from "../services/api";
 
 export default function AuctionDetail() {
@@ -102,11 +103,7 @@ export default function AuctionDetail() {
             loadAuction();
         } catch (error) {
             console.error(error);
-            if (error?.code === "ACTION_REJECTED" || error?.message?.includes("user rejected transaction")) {
-                showToast("Transaction was rejected by the user.", "error");
-            } else {
-                showToast(error.reason || error.message || "Failed to place bid.", "error");
-            }
+            showToast(parseBlockchainError(error, "Failed to place bid."), "error");
             setStatus("");
         } finally {
             setBidding(false);
@@ -123,11 +120,7 @@ export default function AuctionDetail() {
             loadAuction();
         } catch (error) {
             console.error(error);
-            if (error?.code === "ACTION_REJECTED" || error?.message?.includes("user rejected transaction")) {
-                showToast("Transaction was rejected by the user.", "error");
-            } else {
-                showToast(error.reason || error.message || "Failed to end auction.", "error");
-            }
+            showToast(parseBlockchainError(error, "Failed to end auction."), "error");
             setStatus("");
         }
     };
@@ -145,11 +138,7 @@ export default function AuctionDetail() {
             loadAuction();
         } catch (error) {
             console.error(error);
-            if (error?.code === "ACTION_REJECTED" || error?.message?.includes("user rejected transaction")) {
-                showToast("Transaction was rejected by the user.", "error");
-            } else {
-                showToast(error.reason || error.message || "Failed to withdraw funds.", "error");
-            }
+            showToast(parseBlockchainError(error, "Failed to withdraw funds."), "error");
             setStatus("");
         }
     };

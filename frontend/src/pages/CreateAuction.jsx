@@ -4,6 +4,7 @@ import { ethers } from "ethers";
 import { useAuth } from "../context/AuthContext";
 import { useContracts } from "../context/ContractContext";
 import { useToast } from "../context/ToastContext";
+import { parseBlockchainError } from "../utils/errorParser";
 import api from "../services/api";
 
 export default function CreateAuction() {
@@ -100,11 +101,7 @@ export default function CreateAuction() {
             setTimeout(() => navigate("/dashboard"), 1500);
         } catch (error) {
             console.error(error);
-            if (error?.code === "ACTION_REJECTED" || error?.message?.includes("user rejected transaction")) {
-                setStatus("Transaction was rejected by the user.");
-            } else {
-                setStatus(`Error: ${error.reason || error.message || "Failed to create auction."}`);
-            }
+            setStatus(parseBlockchainError(error, "Failed to create auction."));
         } finally {
             setLoading(false);
         }
