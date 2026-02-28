@@ -1,11 +1,22 @@
+/**
+ * Admin Panel
+ * 
+ * Protected admin-only dashboard for platform management.
+ * Includes tabs for: Overview stats, User management (warn/unwarn),
+ * Dispute resolution, Listing approvals, Support tickets,
+ * Transaction logs, and Profile update requests.
+ */
+
 import { useState, useEffect } from "react";
 import { ethers } from "ethers";
 import { useAuth } from "../context/AuthContext";
 import { useContracts } from "../context/ContractContext";
+import { useToast } from "../context/ToastContext";
 import api from "../services/api";
 
 export default function AdminPanel() {
     const { token, isAdmin } = useAuth();
+    const { showToast } = useToast();
     const { contracts } = useContracts();
     const [tab, setTab] = useState("overview");
     const [stats, setStats] = useState(null);
@@ -14,17 +25,12 @@ export default function AdminPanel() {
     const [users, setUsers] = useState([]);
     const [tickets, setTickets] = useState([]);
     const [logs, setLogs] = useState([]);
+    const [requests, setRequests] = useState([]);
     const [loading, setLoading] = useState(true);
 
     // Custom In-App Modal & Toast State
-    const [toast, setToast] = useState(null);
     const [confirmModal, setConfirmModal] = useState(null);
     const [promptModal, setPromptModal] = useState(null);
-
-    const showToast = (message, type = "info") => {
-        setToast({ message, type });
-        setTimeout(() => setToast(null), 3000);
-    };
 
     useEffect(() => {
         if (!isAdmin) return;
@@ -34,13 +40,14 @@ export default function AdminPanel() {
     async function loadData() {
         setLoading(true);
         try {
-            const [statData, disputeData, listingData, userData, ticketData, logData] = await Promise.all([
+            const [statData, disputeData, listingData, userData, ticketData, logData, requestData] = await Promise.all([
                 api.getStats(token),
                 api.getDisputes(token),
                 api.getAdminListings(token),
                 api.getUsers(token),
                 api.getTickets(token),
                 api.getLogs(token),
+                api.getProfileRequests(token),
             ]);
             setStats(statData);
             setDisputes(Array.isArray(disputeData) ? disputeData : []);
@@ -48,6 +55,7 @@ export default function AdminPanel() {
             setUsers(Array.isArray(userData) ? userData : []);
             setTickets(Array.isArray(ticketData) ? ticketData : []);
             setLogs(Array.isArray(logData) ? logData : []);
+            setRequests(Array.isArray(requestData) ? requestData : []);
         } catch (err) {
             console.error(err);
         }
@@ -93,6 +101,24 @@ export default function AdminPanel() {
                     loadData();
                 } catch (error) {
                     showToast("Failed to update user status.", "error");
+                }
+            }
+        });
+    };
+
+    const handleResolveRequest = async (id, action) => {
+        setPromptModal({
+            title: action === "approve" ? "Approve Profile Update" : "Reject Profile Update",
+            message: "Optional response string/notes to user:",
+            placeholder: "Internal Note / Rejection Reason...",
+            onConfirm: async (adminNotes) => {
+                setPromptModal(null);
+                try {
+                    await api.resolveProfileRequest(token, id, { action, adminNotes });
+                    showToast(`Profile update ${action}d successfully.`, "success");
+                    loadData();
+                } catch (err) {
+                    showToast(`Failed to ${action} profile request.`, "error");
                 }
             }
         });
@@ -170,7 +196,7 @@ export default function AdminPanel() {
     if (!isAdmin) {
         return (
             <div className="empty-state">
-                <div className="empty-icon">🚫</div>
+                <div className="empty-icon"></div>
                 <h3>Admin access required</h3>
             </div>
         );
@@ -178,24 +204,6 @@ export default function AdminPanel() {
 
     return (
         <div>
-            {/* Custom Toast Notification System */}
-            {toast && (
-                <div className="toast-container" style={{ position: 'fixed', top: '80px', right: '20px', zIndex: 9999 }}>
-                    <div style={{
-                        background: toast.type === 'error' ? 'rgba(255, 51, 102, 0.9)' : 'rgba(0, 200, 83, 0.9)',
-                        color: 'white',
-                        padding: '16px 24px',
-                        borderRadius: 'var(--radius-sm)',
-                        boxShadow: 'var(--shadow-md)',
-                        backdropFilter: 'blur(10px)',
-                        fontWeight: 600,
-                        animation: 'fadeIn 0.3s ease-out'
-                    }}>
-                        {toast.type === 'error' ? '❌' : '✅'} {toast.message}
-                    </div>
-                </div>
-            )}
-
             {/* Custom Confirmation Modal */}
             {confirmModal && (
                 <div className="modal-overlay">
@@ -266,6 +274,7 @@ export default function AdminPanel() {
                 <button className={`tab ${tab === "listings" ? "active" : ""}`} onClick={() => setTab("listings")}>Listings ({listings.length})</button>
                 <button className={`tab ${tab === "users" ? "active" : ""}`} onClick={() => setTab("users")}>Users ({users.length})</button>
                 <button className={`tab ${tab === "disputes" ? "active" : ""}`} onClick={() => setTab("disputes")}>Escrow Disputes ({disputes.length})</button>
+                <button className={`tab ${tab === "approvals" ? "active" : ""}`} onClick={() => setTab("approvals")}>Approvals ({requests.length})</button>
                 <button className={`tab ${tab === "tickets" ? "active" : ""}`} onClick={() => setTab("tickets")}>Support Tickets ({tickets.length})</button>
                 <button className={`tab ${tab === "logs" ? "active" : ""}`} onClick={() => setTab("logs")}>Tx Logs ({logs.length})</button>
             </div>
@@ -281,7 +290,7 @@ export default function AdminPanel() {
                         <div className="glass-card text-center">
                             <h3 className="text-muted">Platform is running smoothly</h3>
                             <p className="text-muted mt-4">
-                                {disputes.length === 0 ? "No active disputes 🎉" : `${disputes.length} dispute(s) need attention`}
+                                {disputes.length === 0 ? "No active disputes " : `${disputes.length} dispute(s) need attention`}
                             </p>
                         </div>
                     )}
@@ -349,7 +358,11 @@ export default function AdminPanel() {
                                                 }}>{u.status.toUpperCase()}</span>
                                             </td>
                                             <td style={{ padding: '12px', display: 'flex', gap: '8px' }}>
-                                                <button className="btn btn-sm btn-secondary" disabled={u.role === 'admin' || u.status === 'warned'} onClick={() => handleUserStatus(u.walletAddress, 'warned')}>Warn</button>
+                                                {u.status === 'warned' ? (
+                                                    <button className="btn btn-sm btn-secondary" onClick={() => handleUserStatus(u.walletAddress, 'active')}>Unwarn</button>
+                                                ) : (
+                                                    <button className="btn btn-sm btn-secondary" disabled={u.role === 'admin'} onClick={() => handleUserStatus(u.walletAddress, 'warned')}>Warn</button>
+                                                )}
                                                 {u.status === 'blocked' ? (
                                                     <button className="btn btn-sm btn-secondary" onClick={() => handleUserStatus(u.walletAddress, 'active')}>Unblock</button>
                                                 ) : (
@@ -368,7 +381,7 @@ export default function AdminPanel() {
                     {tab === "disputes" && (
                         disputes.length === 0 ? (
                             <div className="empty-state">
-                                <div className="empty-icon">✅</div>
+                                <div className="empty-icon"></div>
                                 <h3>No disputes to resolve</h3>
                             </div>
                         ) : (
@@ -376,7 +389,7 @@ export default function AdminPanel() {
                                 {disputes.map((d) => (
                                     <div key={d.id} className="glass-card">
                                         <div className="flex justify-between items-center mb-4">
-                                            <strong>Escrow #{d.onChainId} Dispute</strong>
+                                            <strong>Escrow Dispute</strong>
                                             <span className="badge badge-disputed">DISPUTED</span>
                                         </div>
                                         <div className="grid-2 text-sm mb-4">
@@ -398,11 +411,42 @@ export default function AdminPanel() {
                         )
                     )}
 
+                    {/* TAB: APPROVALS */}
+                    {tab === "approvals" && (
+                        requests.length === 0 ? (
+                            <div className="empty-state">
+                                <div className="empty-icon"></div>
+                                <h3>No pending profile updates</h3>
+                            </div>
+                        ) : (
+                            <div className="flex flex-col gap-4">
+                                {requests.map(r => (
+                                    <div key={r.id} className="glass-card" style={{ borderLeft: '4px solid var(--accent-primary)' }}>
+                                        <div className="flex justify-between items-center mb-4">
+                                            <strong>Profile Update Request</strong>
+                                            <span className="badge text-xs" style={{ background: "rgba(108, 92, 231, 0.1)", color: "var(--accent-primary)" }}>PENDING</span>
+                                        </div>
+                                        <div className="grid-2 text-sm mb-4">
+                                            <div style={{ wordBreak: 'break-all' }}><span className="text-muted">User Wallet: </span><br />{r.walletAddress}</div>
+                                            <div><span className="text-muted">Requested Username: </span><br />{r.requestedUsername || <span className="text-muted italic">No change</span>}</div>
+                                            <div><span className="text-muted">Requested Email: </span><br />{r.requestedEmail || <span className="text-muted italic">No change</span>}</div>
+                                            <div><span className="text-muted">Requested Avatar: </span><br />{r.requestedAvatar || <span className="text-muted italic">No change</span>}</div>
+                                        </div>
+                                        <div className="flex gap-2">
+                                            <button className="btn btn-sm btn-success" onClick={() => handleResolveRequest(r.id, "approve")}>Approve</button>
+                                            <button className="btn btn-sm btn-danger" onClick={() => handleResolveRequest(r.id, "reject")}>Reject</button>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        )
+                    )}
+
                     {/* TAB: TICKETS */}
                     {tab === "tickets" && (
                         tickets.length === 0 ? (
                             <div className="empty-state">
-                                <div className="empty-icon">🎫</div>
+                                <div className="empty-icon"></div>
                                 <h3>No external tracking tickets</h3>
                             </div>
                         ) : (
@@ -410,7 +454,7 @@ export default function AdminPanel() {
                                 {tickets.map(t => (
                                     <div key={t.id} className="glass-card" style={{ borderLeft: t.status === 'resolved' ? '4px solid var(--success)' : '4px solid var(--accent-primary)' }}>
                                         <div className="flex justify-between items-center mb-2">
-                                            <strong>Ticket #{t.id} (Escrow #{t.escrowId})</strong>
+                                            <strong>Support Tracking Ticket</strong>
                                             <span style={{ fontSize: '0.8rem', opacity: 0.8 }}>Status: {t.status.toUpperCase()}</span>
                                         </div>
                                         <div className="text-sm text-muted mb-4">
@@ -434,56 +478,47 @@ export default function AdminPanel() {
                     {/* TAB: LOGS */}
                     {tab === "logs" && (
                         <div className="glass-card" style={{ padding: '0', overflowX: 'auto' }}>
-                            <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', minWidth: '800px' }}>
-                                <thead>
-                                    <tr style={{ borderBottom: '1px solid var(--border-color)', backgroundColor: 'rgba(255,255,255,0.02)' }}>
-                                        <th style={{ padding: '12px' }}>Event</th>
-                                        <th style={{ padding: '12px' }}>Actor (Wallet)</th>
-                                        <th style={{ padding: '12px' }}>Details</th>
-                                        <th style={{ padding: '12px' }}>Time</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {logs.length === 0 ? (
-                                        <tr>
-                                            <td colSpan="4" style={{ padding: '20px', textAlign: 'center', color: 'var(--text-muted)' }}>
-                                                No transaction logs found.
-                                            </td>
-                                        </tr>
-                                    ) : (
-                                        logs.map(log => (
-                                            <tr key={log.id} style={{ borderBottom: '1px solid var(--border-color)' }}>
-                                                <td style={{ padding: '12px' }}>
-                                                    <span style={{
-                                                        padding: '4px 8px', borderRadius: '4px', fontSize: '0.8rem',
-                                                        backgroundColor: 'rgba(108, 92, 231, 0.1)', color: 'var(--accent-primary)'
-                                                    }}>
-                                                        {log.action.replace('_', ' ').toUpperCase()}
-                                                    </span>
-                                                </td>
-                                                <td style={{ padding: '12px', fontFamily: 'monospace' }}>
-                                                    {log.walletAddress ? `${log.walletAddress.slice(0, 6)}...${log.walletAddress.slice(-4)}` : 'SYSTEM'}
-                                                </td>
-                                                <td style={{ padding: '12px' }}>{log.details}</td>
-                                                <td style={{ padding: '12px', fontSize: '0.9rem', color: 'var(--text-muted)' }}>
+                            <div className="flex flex-col gap-4">
+                                {logs.length === 0 ? (
+                                    <div className="empty-state">
+                                        <div className="empty-icon"></div>
+                                        <h3>No transaction logs found</h3>
+                                    </div>
+                                ) : (
+                                    logs.map(log => (
+                                        <div key={log.id} className="glass-card" style={{ borderLeft: "4px solid var(--accent-primary)" }}>
+                                            <div className="flex justify-between items-center mb-2">
+                                                <span style={{
+                                                    padding: '4px 8px', borderRadius: '4px', fontSize: '0.8rem', fontWeight: 'bold',
+                                                    backgroundColor: 'rgba(108, 92, 231, 0.1)', color: 'var(--accent-primary)'
+                                                }}>
+                                                    {log.action.replace('_', ' ').toUpperCase()}
+                                                </span>
+                                                <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
                                                     {new Date(log.createdAt).toLocaleString()}
-                                                </td>
-                                            </tr>
-                                        ))
-                                    )}
-                                </tbody>
-                            </table>
-                            {logs.length > 0 && (
-                                <div style={{ padding: '20px', borderTop: '1px solid var(--border-color)', display: 'flex', justifyContent: 'flex-end' }}>
-                                    <button
-                                        className="btn btn-danger"
-                                        onClick={handleClearLogs}
-                                        style={{ fontSize: '0.9rem' }}
-                                    >
-                                        Clear All Logs
-                                    </button>
-                                </div>
-                            )}
+                                                </span>
+                                            </div>
+                                            <div className="mb-2">
+                                                <span style={{ color: "var(--text-primary)" }}>{log.details}</span>
+                                            </div>
+                                            <div className="text-sm text-muted" style={{ fontFamily: 'monospace', opacity: 0.8 }}>
+                                                Actor: {log.walletAddress ? log.walletAddress : 'SYSTEM'}
+                                            </div>
+                                        </div>
+                                    ))
+                                )}
+                                {logs.length > 0 && (
+                                    <div style={{ padding: '20px', borderTop: '1px solid var(--border-color)', display: 'flex', justifyContent: 'flex-end' }}>
+                                        <button
+                                            className="btn btn-danger"
+                                            onClick={handleClearLogs}
+                                            style={{ fontSize: '0.9rem' }}
+                                        >
+                                            Clear All Logs
+                                        </button>
+                                    </div>
+                                )}
+                            </div>
                         </div>
                     )}
                 </>

@@ -78,7 +78,7 @@ export function ToastProvider({ children }) {
                         }}
                         onClick={() => removeToast(toast.id)}
                     >
-                        {toast.type === 'error' ? '❌ ' : toast.type === 'success' ? '✅ ' : 'ℹ️ '}
+                        {toast.type === 'error' ? ' ' : toast.type === 'success' ? ' ' : 'ℹ️ '}
                         {toast.message}
                     </div>
                 ))}

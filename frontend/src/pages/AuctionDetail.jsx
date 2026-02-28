@@ -1,3 +1,11 @@
+/**
+ * Auction Detail Page
+ * 
+ * Displays a single auction with live countdown timer, bid history,
+ * hero image with fallback, and actions for placing bids, ending auctions,
+ * and withdrawing outbid funds. Includes user-friendly error handling.
+ */
+
 import { useState, useEffect } from "react";
 import { useParams } from "react-router-dom";
 import { ethers } from "ethers";
@@ -93,7 +101,12 @@ export default function AuctionDetail() {
             setStatus("");
             loadAuction();
         } catch (error) {
-            showToast(error.reason || error.message, "error");
+            console.error(error);
+            if (error?.code === "ACTION_REJECTED" || error?.message?.includes("user rejected transaction")) {
+                showToast("Transaction was rejected by the user.", "error");
+            } else {
+                showToast(error.reason || error.message || "Failed to place bid.", "error");
+            }
             setStatus("");
         } finally {
             setBidding(false);
@@ -109,7 +122,12 @@ export default function AuctionDetail() {
             setStatus("");
             loadAuction();
         } catch (error) {
-            showToast(error.reason || error.message, "error");
+            console.error(error);
+            if (error?.code === "ACTION_REJECTED" || error?.message?.includes("user rejected transaction")) {
+                showToast("Transaction was rejected by the user.", "error");
+            } else {
+                showToast(error.reason || error.message || "Failed to end auction.", "error");
+            }
             setStatus("");
         }
     };
@@ -126,7 +144,12 @@ export default function AuctionDetail() {
             setStatus("");
             loadAuction();
         } catch (error) {
-            showToast(error.reason || error.message, "error");
+            console.error(error);
+            if (error?.code === "ACTION_REJECTED" || error?.message?.includes("user rejected transaction")) {
+                showToast("Transaction was rejected by the user.", "error");
+            } else {
+                showToast(error.reason || error.message || "Failed to withdraw funds.", "error");
+            }
             setStatus("");
         }
     };
@@ -148,49 +171,51 @@ export default function AuctionDetail() {
                 <h1>{auction.title}</h1>
                 <div className="flex gap-2 items-center mt-4">
                     <span className={`badge badge-${auction.status}`}>{auction.status}</span>
-                    <span className="text-muted">Auction #{auction.id}</span>
+                    <span className="text-muted">Auction Details</span>
                 </div>
             </div>
 
             {/* Hero Image Section */}
-            {auction.images && auction.images.length > 0 ? (
-                <div style={{ marginBottom: "24px" }}>
-                    <img
-                        src={auction.images[0].url}
-                        alt={auction.title}
-                        style={{
-                            width: "100%",
-                            height: "auto",
-                            maxHeight: "400px",
-                            objectFit: "cover",
-                            borderRadius: "var(--radius-lg)",
-                            border: "1px solid var(--border-color)",
-                        }}
-                    />
-                    {auction.images.length > 1 && (
-                        <div className="flex gap-2 mt-4">
-                            {auction.images.slice(1).map((img, i) => (
-                                <img
-                                    key={i}
-                                    src={img.url}
-                                    alt=""
-                                    style={{
-                                        width: "80px",
-                                        height: "80px",
-                                        objectFit: "cover",
-                                        borderRadius: "var(--radius-sm)",
-                                        border: "1px solid var(--border-color)",
-                                    }}
-                                />
-                            ))}
-                        </div>
-                    )}
-                </div>
-            ) : (
-                <div style={{ marginBottom: "24px", textAlign: "center", padding: "40px", background: "var(--bg-tertiary)", borderRadius: "var(--radius-lg)", border: "1px solid var(--border-color)" }}>
-                    <span className="text-muted">No images available for this auction</span>
-                </div>
-            )}
+            <div style={{ marginBottom: "24px" }}>
+                <img
+                    src={
+                        auction.images?.[0]?.url ||
+                        `https://ui-avatars.com/api/?name=${encodeURIComponent(auction.title)}&size=800&background=1a1a2e&color=6c5ce7&bold=true`
+                    }
+                    alt={auction.title}
+                    style={{
+                        width: "100%",
+                        height: "auto",
+                        maxHeight: "400px",
+                        objectFit: "cover",
+                        borderRadius: "var(--radius-lg)",
+                        border: "1px solid var(--border-color)",
+                    }}
+                    onError={(e) => {
+                        e.target.src = `https://ui-avatars.com/api/?name=${encodeURIComponent(auction.title)}&size=800&background=1a1a2e&color=6c5ce7&bold=true`;
+                    }}
+                />
+
+                {auction.images?.length > 1 && (
+                    <div className="flex gap-2 mt-4">
+                        {auction.images.slice(1).map((img, i) => (
+                            <img
+                                key={i}
+                                src={img.url}
+                                alt=""
+                                style={{
+                                    width: "80px",
+                                    height: "80px",
+                                    objectFit: "cover",
+                                    borderRadius: "var(--radius-sm)",
+                                    border: "1px solid var(--border-color)",
+                                }}
+                            />
+                        ))}
+                    </div>
+                )}
+            </div>
+
 
             {/* Description */}
             {auction.description && (
@@ -201,10 +226,20 @@ export default function AuctionDetail() {
 
             {/* Timer */}
             <div className="glass-card text-center" style={{ marginBottom: "24px" }}>
-                <div className="text-muted text-sm">Time Remaining</div>
+                <div className="text-muted text-sm">{isEnded ? "Auction Status" : "Time Remaining"}</div>
                 <div style={{ fontSize: "2.5rem", fontWeight: 800, fontFamily: "monospace", color: isEnded ? "var(--danger)" : "var(--success)" }}>
-                    {timeLeft || "Loading..."}
+                    {isEnded ? "ENDED" : (timeLeft || "Loading...")}
                 </div>
+                {isEnded && auction.highestBidder !== ethers.constants.AddressZero && (
+                    <div style={{ marginTop: "16px", color: "var(--success)", fontWeight: "bold", fontSize: "1.2rem" }}>
+                        Won by {auction.highestBidder?.slice(0, 8)}... for {auction.highestBid} ETH
+                    </div>
+                )}
+                {isEnded && auction.highestBidder === ethers.constants.AddressZero && (
+                    <div style={{ marginTop: "16px", color: "var(--danger)", fontWeight: "bold" }}>
+                        Ended with no bids
+                    </div>
+                )}
             </div>
 
             {/* Bid Info */}
@@ -247,6 +282,7 @@ export default function AuctionDetail() {
                                 placeholder={`Min: ${auction.highestBid === "0.0" ? auction.minPrice : (parseFloat(auction.highestBid) + 0.01).toFixed(4)}`}
                                 value={bidAmount}
                                 onChange={(e) => setBidAmount(e.target.value)}
+                                onWheel={(e) => e.target.blur()}
                             />
                         </div>
                         <button className="btn btn-primary btn-lg w-full" onClick={handleBid} disabled={bidding || !bidAmount}>
@@ -257,7 +293,7 @@ export default function AuctionDetail() {
 
                 {isEnded && auction.status === "active" && (
                     <button className="btn btn-success btn-lg w-full" onClick={handleEndAuction}>
-                        🏆 End Auction & Settle
+                        End Auction & Settle
                     </button>
                 )}
 

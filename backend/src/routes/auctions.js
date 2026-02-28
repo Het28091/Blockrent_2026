@@ -25,7 +25,7 @@ router.get("/", async (req, res) => {
 // GET /api/auctions/:id
 router.get("/:id", async (req, res) => {
     try {
-        const auction = await Auction.findByPk(req.params.id);
+        const auction = await Auction.findOne({ where: { onChainId: req.params.id } });
         if (!auction) return res.status(404).json({ error: "Auction not found" });
         res.json(auction);
     } catch (error) {

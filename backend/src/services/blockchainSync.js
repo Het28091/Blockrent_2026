@@ -1,3 +1,11 @@
+/**
+ * Blockchain Event Sync Service
+ * 
+ * Listens to on-chain events from Blockrent smart contracts
+ * (Marketplace, Escrow, Auction) and syncs them to the MySQL database.
+ * Also emits real-time notifications via Socket.io.
+ */
+
 const { ethers } = require("ethers");
 const path = require("path");
 const fs = require("fs");
@@ -10,7 +18,7 @@ function loadContracts() {
     try {
         const contractsPath = path.join(__dirname, "..", "..", "..", "shared", "contracts.json");
         if (!fs.existsSync(contractsPath)) {
-            console.log("⚠️  shared/contracts.json not found. Deploy contracts first.");
+            console.log("shared/contracts.json not found. Deploy contracts first.");
             return false;
         }
 
@@ -80,23 +88,24 @@ async function createNotification(io, walletAddress, type, title, message, metad
 
 function startSync(io) {
     if (!loadContracts()) {
-        console.log("⚠️  Blockchain sync skipped — contracts not deployed.");
+        console.log("Blockchain sync skipped — contracts not deployed.");
         return;
     }
 
-    console.log("🔗 Starting blockchain event listeners...");
+    console.log("Starting blockchain event listeners...");
 
     // ─── Marketplace Events ───
     if (contracts.marketplace) {
-        contracts.marketplace.on("ListingCreated", async (id, seller, title, price, ipfsHash, listingType) => {
+        contracts.marketplace.on("ListingCreated", async (id, seller, title, price, deposit, ipfsHash, listingType) => {
             try {
-                console.log(`📦 ListingCreated #${id} by ${seller}`);
+                // Sync listing to database
 
                 await Listing.upsert({
                     onChainId: id.toNumber(),
                     seller: seller.toLowerCase(),
                     title: title,
                     price: price.toString(),
+                    deposit: deposit.toString(),
                     ipfsHash: ipfsHash,
                     listingType: listingType === 0 ? "sale" : "rental",
                     status: "active",
@@ -106,7 +115,7 @@ function startSync(io) {
                     action: "listing_created",
                     walletAddress: seller.toLowerCase(),
                     details: `Created listing "${title}" for ${ethers.utils.formatEther(price)} ETH`,
-                    metadata: { listingId: id.toNumber(), price: price.toString(), listingType: listingType === 0 ? "sale" : "rental" }
+                    metadata: { listingId: id.toNumber(), price: price.toString(), deposit: deposit.toString(), listingType: listingType === 0 ? "sale" : "rental" }
                 });
 
                 await createNotification(
@@ -124,7 +133,7 @@ function startSync(io) {
 
         contracts.marketplace.on("ListingSold", async (id, buyer, escrowId) => {
             try {
-                console.log(`💰 ListingSold #${id} to ${buyer}`);
+                // Update listing status in database
 
                 const listing = await Listing.findOne({ where: { onChainId: id.toNumber() } });
                 if (listing) {
@@ -164,9 +173,9 @@ function startSync(io) {
 
     // ─── Escrow Events ───
     if (contracts.escrow) {
-        contracts.escrow.on("EscrowCreated", async (id, listingId, buyer, seller, amount) => {
+        contracts.escrow.on("EscrowCreated", async (id, listingId, buyer, seller, amount, securityDeposit, isRental) => {
             try {
-                console.log(`🔒 EscrowCreated #${id}`);
+                // Sync escrow record to database
 
                 await Escrow.upsert({
                     onChainId: id.toNumber(),
@@ -174,6 +183,7 @@ function startSync(io) {
                     buyer: buyer.toLowerCase(),
                     seller: seller.toLowerCase(),
                     amount: amount.toString(),
+                    securityDeposit: securityDeposit.toString(),
                     status: "active",
                 });
 
@@ -181,7 +191,7 @@ function startSync(io) {
                     action: "escrow_created",
                     walletAddress: buyer.toLowerCase(),
                     details: `Escrow #${id.toNumber()} created for ${ethers.utils.formatEther(amount)} ETH`,
-                    metadata: { escrowId: id.toNumber(), listingId: listingId.toNumber(), amount: amount.toString(), seller: seller.toLowerCase() }
+                    metadata: { escrowId: id.toNumber(), listingId: listingId.toNumber(), amount: amount.toString(), seller: seller.toLowerCase(), securityDeposit: securityDeposit.toString(), isRental }
                 });
             } catch (err) {
                 console.error("Sync EscrowCreated error:", err.message);
@@ -190,7 +200,7 @@ function startSync(io) {
 
         contracts.escrow.on("EscrowReleased", async (id, seller, amount) => {
             try {
-                console.log(`✅ EscrowReleased #${id}`);
+                // Mark escrow as released
 
                 const escrow = await Escrow.findOne({ where: { onChainId: id.toNumber() } });
                 if (escrow) {
@@ -218,9 +228,70 @@ function startSync(io) {
             }
         });
 
+        contracts.escrow.on("EscrowRentalStarted", async (id, firstMonthRent) => {
+            try {
+                // Transition escrow to rental_ongoing
+
+                const escrow = await Escrow.findOne({ where: { onChainId: id.toNumber() } });
+                if (escrow) {
+                    escrow.status = "rental_ongoing";
+                    await escrow.save();
+
+                    await TransactionLog.create({
+                        action: "escrow_rental_started",
+                        walletAddress: escrow.seller,
+                        details: `Rental #${id.toNumber()} started. Seller received 1st month rent of ${ethers.utils.formatEther(firstMonthRent)} ETH`,
+                        metadata: { escrowId: id.toNumber(), amount: firstMonthRent.toString(), buyer: escrow.buyer }
+                    });
+
+                    await createNotification(
+                        io,
+                        escrow.seller,
+                        "escrow_rental_started",
+                        "Rental Started",
+                        `The buyer of listing #${escrow.listingId} confirmed receipt! You have been sent ${ethers.utils.formatEther(firstMonthRent)} ETH.`,
+                        { escrowId: id.toNumber() }
+                    );
+                }
+            } catch (err) {
+                console.error("Sync EscrowRentalStarted error:", err.message);
+            }
+        });
+
+        contracts.escrow.on("EscrowReturnPending", async (id, extraRentPaid) => {
+            try {
+                // Transition escrow to return_pending
+
+                const escrow = await Escrow.findOne({ where: { onChainId: id.toNumber() } });
+                if (escrow) {
+                    escrow.status = "return_pending";
+                    await escrow.save();
+
+                    await TransactionLog.create({
+                        action: "escrow_return_pending",
+                        walletAddress: escrow.buyer,
+                        details: `Buyer initiated return for #${id.toNumber()}. Extra rent paid: ${ethers.utils.formatEther(extraRentPaid)} ETH`,
+                        metadata: { escrowId: id.toNumber(), extraRentPaid: extraRentPaid.toString() }
+                    });
+
+                    // Notify seller to confirm return
+                    await createNotification(
+                        io,
+                        escrow.seller,
+                        "escrow_return_pending",
+                        "Return Pending",
+                        `The buyer of listing #${escrow.listingId} has initiated a return. Please confirm receipt to release the deposit.`,
+                        { escrowId: id.toNumber() }
+                    );
+                }
+            } catch (err) {
+                console.error("Sync EscrowReturnPending error:", err.message);
+            }
+        });
+
         contracts.escrow.on("EscrowDisputed", async (id, reason) => {
             try {
-                console.log(`⚠️ EscrowDisputed #${id}`);
+                // Mark escrow as disputed
 
                 const escrow = await Escrow.findOne({ where: { onChainId: id.toNumber() } });
                 if (escrow) {
@@ -245,7 +316,7 @@ function startSync(io) {
     if (contracts.auction) {
         contracts.auction.on("AuctionCreated", async (id, seller, title, minPrice, endTime, ipfsHash) => {
             try {
-                console.log(`🔨 AuctionCreated #${id}`);
+                // Sync auction to database
 
                 await Auction.upsert({
                     onChainId: id.toNumber(),
@@ -279,7 +350,7 @@ function startSync(io) {
 
         contracts.auction.on("BidPlaced", async (auctionId, bidder, amount) => {
             try {
-                console.log(`🏷️ BidPlaced on Auction #${auctionId} by ${bidder}`);
+                // Update highest bid and notify previous bidder
 
                 const auction = await Auction.findOne({ where: { onChainId: auctionId.toNumber() } });
                 if (auction) {
@@ -313,7 +384,7 @@ function startSync(io) {
 
         contracts.auction.on("AuctionEnded", async (id, winner, amount) => {
             try {
-                console.log(`🏆 AuctionEnded #${id} won by ${winner}`);
+                // Mark auction as ended and notify participants
 
                 const auction = await Auction.findOne({ where: { onChainId: id.toNumber() } });
                 if (auction) {
@@ -355,7 +426,7 @@ function startSync(io) {
         });
     }
 
-    console.log("✅ Blockchain sync active");
+    console.log("Blockchain sync active");
 }
 
 module.exports = { startSync };

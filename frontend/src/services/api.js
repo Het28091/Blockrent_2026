@@ -27,10 +27,10 @@ const api = {
         body: JSON.stringify(data),
     }).then(r => r.json()),
 
-    linkWallet: (token, secondaryWallet) => fetch(`${API_URL}/users/link-wallet`, {
+    linkWallet: (token, data) => fetch(`${API_URL}/users/link-wallet`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ secondaryWallet }),
+        body: JSON.stringify(data),
     }).then(r => r.json()),
 
     // ─── Listings ──────────
@@ -40,6 +40,10 @@ const api = {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify(data),
+    }).then(r => r.json()),
+    deleteListing: (token, id) => fetch(`${API_URL}/listings/${id}`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` },
     }).then(r => r.json()),
 
     uploadImages: (token, formData) => fetch(`${API_URL}/listings/upload`, {
@@ -64,8 +68,12 @@ const api = {
     }).then(r => r.json()),
 
     // ─── Admin ─────────────
-    getAdminListings: (token) => fetch(`${API_URL}/admin/listings`, {
-        headers: { Authorization: `Bearer ${token}` },
+    getAdminListings: (token) => fetch(`${API_URL}/admin/listings`, { headers: { Authorization: `Bearer ${token}` } }).then(r => r.json()),
+    getProfileRequests: (token) => fetch(`${API_URL}/admin/profile-requests`, { headers: { Authorization: `Bearer ${token}` } }).then(r => r.json()),
+    resolveProfileRequest: (token, id, data) => fetch(`${API_URL}/admin/profile-requests/${id}/resolve`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify(data),
     }).then(r => r.json()),
 
     getUsers: (token) => fetch(`${API_URL}/admin/users`, {
@@ -81,6 +89,12 @@ const api = {
     deleteUser: (token, walletAddress) => fetch(`${API_URL}/admin/users/${walletAddress}`, {
         method: "DELETE",
         headers: { Authorization: `Bearer ${token}` },
+    }).then(r => r.json()),
+
+    updateConsent: (token, data) => fetch(`${API_URL}/users/consent`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify(data),
     }).then(r => r.json()),
 
     getTickets: (token) => fetch(`${API_URL}/admin/tickets`, {

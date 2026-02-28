@@ -30,7 +30,7 @@ export default function CreateAuction() {
     if (!isAuthenticated) {
         return (
             <div className="empty-state">
-                <div className="empty-icon">🔒</div>
+                <div className="empty-icon"></div>
                 <h3>Connect your wallet to create an auction</h3>
             </div>
         );
@@ -39,6 +39,11 @@ export default function CreateAuction() {
     const handleSubmit = async () => {
         if (!form.title || !form.description || !form.minPrice) {
             showToast("Please fill in all required fields.", "error");
+            return;
+        }
+
+        if (images.length === 0) {
+            showToast("You must upload at least one image for an auction.", "error");
             return;
         }
 
@@ -91,10 +96,15 @@ export default function CreateAuction() {
                 txHash: receipt.transactionHash,
             });
 
-            setStatus("✅ Auction created!");
+            setStatus(" Auction created!");
             setTimeout(() => navigate("/dashboard"), 1500);
         } catch (error) {
-            setStatus(`❌ Error: ${error.reason || error.message}`);
+            console.error(error);
+            if (error?.code === "ACTION_REJECTED" || error?.message?.includes("user rejected transaction")) {
+                setStatus("Transaction was rejected by the user.");
+            } else {
+                setStatus(`Error: ${error.reason || error.message || "Failed to create auction."}`);
+            }
         } finally {
             setLoading(false);
         }
@@ -171,6 +181,7 @@ export default function CreateAuction() {
                                     placeholder="0.5"
                                     value={form.minPrice}
                                     onChange={(e) => setForm({ ...form, minPrice: e.target.value })}
+                                    onWheel={(e) => e.target.blur()}
                                     required
                                 />
                             </div>
@@ -224,12 +235,34 @@ export default function CreateAuction() {
                 {step === 3 && (
                     <>
                         <h2 style={{ marginBottom: "20px" }}>Confirm Auction</h2>
-                        <div className="glass-card" style={{ background: "var(--bg-tertiary)" }}>
-                            <p><strong>Title:</strong> {form.title}</p>
-                            <p><strong>Description:</strong> {form.description}</p>
-                            <p><strong>Min Price:</strong> {form.minPrice} ETH</p>
-                            <p><strong>Duration:</strong> {form.duration} days</p>
-                            <p><strong>Images:</strong> {images.length} file(s)</p>
+                        <div className="glass-card grid-2" style={{ background: "var(--bg-tertiary)", alignItems: "start" }}>
+                            {images.length > 0 && (
+                                <div>
+                                    <img
+                                        src={URL.createObjectURL(images[0])}
+                                        alt="Preview"
+                                        style={{ width: "100%", borderRadius: "var(--radius-sm)", objectFit: "cover", border: "1px solid var(--border-color)" }}
+                                    />
+                                    {images.length > 1 && (
+                                        <p className="text-sm text-muted mt-2">+ {images.length - 1} more image(s)</p>
+                                    )}
+                                </div>
+                            )}
+
+                            <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+                                <div><span className="text-muted text-sm">Title</span><div style={{ fontWeight: "700", fontSize: "1.8rem", color: "var(--text-primary)", lineHeight: "1.2" }}>{form.title}</div></div>
+                                <div><span className="text-muted text-sm">Description</span><div style={{ wordBreak: "break-word" }}>{form.description}</div></div>
+                                <div className="grid-2 mt-2 pt-2" style={{ borderTop: "1px solid rgba(255,255,255,0.1)" }}>
+                                    <div>
+                                        <span className="text-muted text-sm">Min Price</span>
+                                        <div style={{ fontWeight: "bold", fontSize: "1.2rem", color: "var(--accent-primary)" }}>{form.minPrice} ETH</div>
+                                    </div>
+                                    <div>
+                                        <span className="text-muted text-sm">Duration</span>
+                                        <div style={{ fontWeight: "bold", fontSize: "1.2rem", color: "var(--text-secondary)" }}>{form.duration} days</div>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
 
                         {status && (
@@ -244,7 +277,7 @@ export default function CreateAuction() {
                                 ← Back
                             </button>
                             <button className="btn btn-primary" style={{ flex: 1 }} onClick={handleSubmit} disabled={loading}>
-                                {loading ? "Processing..." : "🔨 Create Auction"}
+                                {loading ? "Processing..." : " Create Auction"}
                             </button>
                         </div>
                     </>

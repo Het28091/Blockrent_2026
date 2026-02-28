@@ -2,7 +2,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import { FiHome, FiGrid, FiPlus, FiUser, FiShield, FiLogOut, FiBell, FiTrendingUp } from "react-icons/fi";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import api from "../services/api";
 
 export default function Navbar() {
@@ -13,6 +13,20 @@ export default function Navbar() {
     const [notifications, setNotifications] = useState([]);
     const [showNotifs, setShowNotifs] = useState(false);
     const [connecting, setConnecting] = useState(false);
+    const notifRef = useRef(null);
+
+    // Close notifications when clicking outside
+    useEffect(() => {
+        function handleClickOutside(event) {
+            if (notifRef.current && !notifRef.current.contains(event.target)) {
+                setShowNotifs(false);
+            }
+        }
+        document.addEventListener("mousedown", handleClickOutside);
+        return () => {
+            document.removeEventListener("mousedown", handleClickOutside);
+        };
+    }, []);
 
     useEffect(() => {
         if (token) {
@@ -79,7 +93,26 @@ export default function Navbar() {
             <div className="navbar-actions">
                 {isAuthenticated ? (
                     <>
-                        <div style={{ position: "relative" }}>
+                        {user?.status === "warned" && (
+                            <div style={{
+                                display: "flex",
+                                alignItems: "center",
+                                gap: "6px",
+                                padding: "4px 16px",
+                                background: "rgba(255, 51, 102, 0.15)",
+                                border: "1px solid var(--danger)",
+                                borderRadius: "var(--radius-xl)",
+                                color: "var(--danger)",
+                                fontSize: "0.85rem",
+                                fontWeight: "600",
+                                backdropFilter: "blur(10px)",
+                                marginRight: "8px",
+                                whiteSpace: "nowrap"
+                            }}>
+                                Warned
+                            </div>
+                        )}
+                        <div style={{ position: "relative" }} ref={notifRef}>
                             <button
                                 className="notification-bell"
                                 onClick={() => setShowNotifs(!showNotifs)}
@@ -92,25 +125,26 @@ export default function Navbar() {
 
                             {showNotifs && (
                                 <div
+                                    className="glass-card"
                                     style={{
                                         position: "absolute",
-                                        top: "100%",
-                                        right: 0,
-                                        width: "320px",
-                                        maxHeight: "400px",
+                                        top: "40px",
+                                        right: "-10px",
+                                        width: "360px",
+                                        maxHeight: "450px",
                                         overflowY: "auto",
-                                        background: "var(--bg-secondary)",
-                                        border: "1px solid var(--border-color)",
-                                        borderRadius: "var(--radius-lg)",
-                                        padding: "12px",
+                                        padding: "20px",
                                         marginTop: "8px",
                                         zIndex: 200,
+                                        boxShadow: "0 15px 35px rgba(0,0,0,0.5)",
+                                        border: "1px solid rgba(255,255,255,0.1)",
                                     }}
                                 >
                                     <div className="flex items-center justify-between mb-4">
-                                        <strong>Notifications</strong>
+                                        <h3 style={{ margin: 0, fontSize: "1.1rem" }}>Notifications</h3>
                                         <button
                                             className="btn btn-sm btn-secondary"
+                                            style={{ fontSize: "0.75rem", padding: "4px 8px" }}
                                             onClick={() => {
                                                 api.markAllRead(token);
                                                 setNotifications((n) => n.map((x) => ({ ...x, read: true })));
@@ -126,17 +160,32 @@ export default function Navbar() {
                                             <div
                                                 key={n.id}
                                                 style={{
-                                                    padding: "10px",
-                                                    borderRadius: "var(--radius-sm)",
-                                                    background: n.read ? "transparent" : "rgba(108, 92, 231, 0.08)",
-                                                    marginBottom: "4px",
+                                                    padding: "16px",
+                                                    borderRadius: "var(--radius-md)",
+                                                    background: n.read ? "rgba(255, 255, 255, 0.03)" : "rgba(108, 92, 231, 0.15)",
+                                                    border: n.read ? "1px solid rgba(255, 255, 255, 0.05)" : "1px solid rgba(108, 92, 231, 0.4)",
+                                                    marginBottom: "10px",
+                                                    transition: "all 0.3s ease",
+                                                    backdropFilter: "blur(10px)",
+                                                    boxShadow: n.read ? "none" : "0 4px 15px rgba(108, 92, 231, 0.2)",
+                                                }}
+                                                onMouseEnter={(e) => {
+                                                    e.currentTarget.style.transform = "translateY(-2px)";
+                                                    e.currentTarget.style.background = n.read ? "rgba(255, 255, 255, 0.08)" : "rgba(108, 92, 231, 0.25)";
+                                                }}
+                                                onMouseLeave={(e) => {
+                                                    e.currentTarget.style.transform = "translateY(0)";
+                                                    e.currentTarget.style.background = n.read ? "rgba(255, 255, 255, 0.03)" : "rgba(108, 92, 231, 0.15)";
                                                 }}
                                             >
-                                                <div style={{ fontWeight: 600, fontSize: "0.85rem" }}>
+                                                <div style={{ fontWeight: 700, fontSize: "0.9rem", color: n.read ? "var(--text-primary)" : "var(--accent-primary)", marginBottom: "4px" }}>
                                                     {n.title}
                                                 </div>
-                                                <div style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>
+                                                <div style={{ fontSize: "0.85rem", color: n.read ? "var(--text-muted)" : "rgba(255,255,255,0.9)", lineHeight: "1.4" }}>
                                                     {n.message}
+                                                </div>
+                                                <div style={{ fontSize: "0.7rem", color: "var(--text-muted)", marginTop: "8px", textAlign: "right" }}>
+                                                    {new Date(n.createdAt).toLocaleDateString()}
                                                 </div>
                                             </div>
                                         ))

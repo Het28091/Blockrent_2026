@@ -54,7 +54,7 @@ router.get("/:id", async (req, res) => {
 // POST /api/listings
 router.post("/", authMiddleware, async (req, res) => {
     try {
-        const { title, description, price, category, images, ipfsHash, listingType, onChainId, txHash } = req.body;
+        const { title, description, price, category, images, ipfsHash, listingType, deposit, onChainId, txHash } = req.body;
 
         const listing = await Listing.create({
             seller: req.user.walletAddress,
@@ -65,6 +65,7 @@ router.post("/", authMiddleware, async (req, res) => {
             images: images || [],
             ipfsHash,
             listingType: listingType || "sale",
+            deposit: deposit || null,
             onChainId: onChainId || null,
             txHash: txHash || null,
         });
@@ -73,6 +74,30 @@ router.post("/", authMiddleware, async (req, res) => {
     } catch (error) {
         console.error("Create listing error:", error);
         res.status(500).json({ error: "Failed to create listing" });
+    }
+});
+
+// DELETE /api/listings/:id
+router.delete("/:id", authMiddleware, async (req, res) => {
+    try {
+        const listing = await Listing.findByPk(req.params.id);
+        if (!listing) return res.status(404).json({ error: "Listing not found" });
+
+        // Ensure user owns the listing
+        if (listing.seller.toLowerCase() !== req.user.walletAddress.toLowerCase()) {
+            return res.status(403).json({ error: "Unauthorized" });
+        }
+
+        // Only allow deletion if listing is cancelled/hidden
+        if (listing.status !== "cancelled") {
+            return res.status(400).json({ error: "You can only delete cancelled/hidden listings" });
+        }
+
+        await listing.destroy();
+        res.json({ message: "Listing deleted successfully" });
+    } catch (error) {
+        console.error("Delete listing error:", error);
+        res.status(500).json({ error: "Failed to delete listing" });
     }
 });
 

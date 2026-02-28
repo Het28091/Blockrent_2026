@@ -16,6 +16,7 @@ export default function CreateListing() {
         title: "",
         description: "",
         price: "",
+        deposit: "", // Used only for rentals
         category: "", // Forced empty initially to require selection
         listingType: "sale",
     });
@@ -27,7 +28,7 @@ export default function CreateListing() {
     if (!isAuthenticated) {
         return (
             <div className="empty-state">
-                <div className="empty-icon">🔒</div>
+                <div className="empty-icon"></div>
                 <h3>Connect your wallet to create a listing</h3>
             </div>
         );
@@ -53,6 +54,7 @@ export default function CreateListing() {
                 const formData = new FormData();
                 images.forEach((img) => formData.append("images", img));
                 const uploadResult = await api.uploadImages(token, formData);
+                if (uploadResult.error) throw new Error(uploadResult.error);
                 imageData = uploadResult.images || [];
             }
 
@@ -64,18 +66,22 @@ export default function CreateListing() {
                 images: imageData,
                 category: form.category,
                 listingType: form.listingType,
+                deposit: form.listingType === "rental" ? form.deposit : "0",
             };
             const metaResult = await api.uploadMetadata(token, metadata);
+            if (metaResult.error) throw new Error(metaResult.error);
 
             // Step 3: Create on-chain listing
             setStatus("Creating listing on blockchain...");
             const priceWei = ethers.utils.parseEther(form.price);
+            const depositWei = form.listingType === "rental" ? ethers.utils.parseEther(form.deposit || "0") : ethers.BigNumber.from(0);
             const listingType = form.listingType === "sale" ? 0 : 1;
 
             const tx = await contracts.marketplace.createListing(
                 form.title,
                 form.description,
                 priceWei,
+                depositWei,
                 metaResult.hash,
                 listingType
             );
@@ -96,15 +102,20 @@ export default function CreateListing() {
                 images: imageData,
                 ipfsHash: metaResult.hash,
                 listingType: form.listingType,
+                deposit: form.listingType === "rental" ? ethers.utils.parseEther(form.deposit || "0").toString() : null,
                 onChainId,
                 txHash: receipt.transactionHash,
             });
 
-            setStatus("✅ Listing created!");
+            setStatus(" Listing created!");
             setTimeout(() => navigate("/dashboard"), 1500);
         } catch (error) {
             console.error(error);
-            setStatus(`❌ Error: ${error.message}`);
+            if (error?.code === "ACTION_REJECTED" || error?.message?.includes("user rejected transaction")) {
+                setStatus("Transaction was rejected by the user.");
+            } else {
+                setStatus(`Error: ${error.reason || error.message || "Failed to create listing."}`);
+            }
         } finally {
             setLoading(false);
         }
@@ -201,7 +212,10 @@ export default function CreateListing() {
                     <>
                         <h2 style={{ marginBottom: "20px" }}>Pricing & Images</h2>
                         <div className="form-group">
-                            <label>Price (ETH) <span style={{ color: 'var(--danger)' }}>*</span></label>
+                            <label>
+                                {form.listingType === "rental" ? "Rental Price per Month (ETH)" : "Price (ETH)"}
+                                <span style={{ color: 'var(--danger)' }}> *</span>
+                            </label>
                             <input
                                 className="form-input"
                                 type="number"
@@ -210,9 +224,30 @@ export default function CreateListing() {
                                 placeholder="0.1"
                                 value={form.price}
                                 onChange={(e) => setForm({ ...form, price: e.target.value })}
+                                onWheel={(e) => e.target.blur()}
                                 required
                             />
                         </div>
+                        {form.listingType === "rental" && (
+                            <div className="form-group">
+                                <label>
+                                    Security Deposit (ETH)
+                                    <span style={{ color: 'var(--danger)' }}> *</span>
+                                </label>
+                                <input
+                                    className="form-input"
+                                    type="number"
+                                    step="0.001"
+                                    min="0"
+                                    placeholder="0.5"
+                                    value={form.deposit}
+                                    onChange={(e) => setForm({ ...form, deposit: e.target.value })}
+                                    onWheel={(e) => e.target.blur()}
+                                    required
+                                />
+                                <p className="text-sm text-muted mt-2">Required upfront. Held in escrow and returned to the renter once they return your item.</p>
+                            </div>
+                        )}
                         <div className="form-group">
                             <label>Images (max 5)</label>
                             <input
@@ -236,7 +271,10 @@ export default function CreateListing() {
                                 className="btn btn-primary"
                                 style={{ flex: 1 }}
                                 onClick={() => setStep(3)}
-                                disabled={!form.price || parseFloat(form.price) <= 0}
+                                disabled={
+                                    !form.price || parseFloat(form.price) <= 0 ||
+                                    (form.listingType === "rental" && (!form.deposit || parseFloat(form.deposit) < 0))
+                                }
                             >
                                 Next: Confirm →
                             </button>
@@ -247,13 +285,40 @@ export default function CreateListing() {
                 {step === 3 && (
                     <>
                         <h2 style={{ marginBottom: "20px" }}>Confirm Listing</h2>
-                        <div className="glass-card" style={{ background: "var(--bg-tertiary)" }}>
-                            <p><strong>Title:</strong> {form.title}</p>
-                            <p><strong>Description:</strong> {form.description}</p>
-                            <p><strong>Price:</strong> {form.price} ETH</p>
-                            <p><strong>Category:</strong> {form.category}</p>
-                            <p><strong>Type:</strong> {form.listingType}</p>
-                            <p><strong>Images:</strong> {images.length} file(s)</p>
+                        <div className="glass-card grid-2" style={{ background: "var(--bg-tertiary)", alignItems: "start" }}>
+                            {images.length > 0 && (
+                                <div>
+                                    <img
+                                        src={URL.createObjectURL(images[0])}
+                                        alt="Preview"
+                                        style={{ width: "100%", borderRadius: "var(--radius-sm)", objectFit: "cover", border: "1px solid var(--border-color)" }}
+                                    />
+                                    {images.length > 1 && (
+                                        <p className="text-sm text-muted mt-2">+ {images.length - 1} more image(s)</p>
+                                    )}
+                                </div>
+                            )}
+
+                            <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+                                <div><span className="text-muted text-sm">Title</span><div style={{ fontWeight: "700", fontSize: "1.8rem", color: "var(--text-primary)", lineHeight: "1.2" }}>{form.title}</div></div>
+                                <div><span className="text-muted text-sm">Description</span><div style={{ wordBreak: "break-word" }}>{form.description}</div></div>
+                                <div className="grid-2">
+                                    <div><span className="text-muted text-sm">Category</span><div>{form.category}</div></div>
+                                    <div><span className="text-muted text-sm">Type</span><div style={{ textTransform: "capitalize" }}>{form.listingType}</div></div>
+                                </div>
+                                <div className="grid-2 mt-2 pt-2" style={{ borderTop: "1px solid rgba(255,255,255,0.1)" }}>
+                                    <div>
+                                        <span className="text-muted text-sm">{form.listingType === "rental" ? "Rental Price/Mo" : "Price"}</span>
+                                        <div style={{ fontWeight: "bold", fontSize: "1.2rem", color: "var(--accent-primary)" }}>{form.price} ETH</div>
+                                    </div>
+                                    {form.listingType === "rental" && (
+                                        <div>
+                                            <span className="text-muted text-sm">Deposit</span>
+                                            <div style={{ fontWeight: "bold", fontSize: "1.2rem", color: "var(--accent-secondary)" }}>{form.deposit || "0"} ETH</div>
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
                         </div>
 
                         {status && (
@@ -268,7 +333,7 @@ export default function CreateListing() {
                                 ← Back
                             </button>
                             <button className="btn btn-primary" style={{ flex: 1 }} onClick={handleSubmit} disabled={loading}>
-                                {loading ? "Processing..." : "🚀 Create Listing"}
+                                {loading ? "Processing..." : " Create Listing"}
                             </button>
                         </div>
                     </>

@@ -114,6 +114,10 @@ const Listing = sequelize.define("Listing", {
         type: DataTypes.STRING, // Wei as string
         allowNull: false,
     },
+    deposit: {
+        type: DataTypes.STRING, // Wei as string (e.g., 0.5 ETH)
+        allowNull: true,
+    },
     category: {
         type: DataTypes.STRING,
         defaultValue: "general",
@@ -168,7 +172,7 @@ const Escrow = sequelize.define("Escrow", {
         defaultValue: "0",
     },
     status: {
-        type: DataTypes.ENUM("active", "released", "disputed", "resolved"),
+        type: DataTypes.ENUM("active", "rental_ongoing", "return_pending", "released", "disputed", "resolved"),
         defaultValue: "active",
     },
     disputeReason: {
@@ -296,6 +300,35 @@ const TransactionLog = sequelize.define("TransactionLog", {
     }
 });
 
+// ─── Profile Update Model ─────────────────────
+const ProfileUpdate = sequelize.define("ProfileUpdate", {
+    id: {
+        type: DataTypes.INTEGER,
+        primaryKey: true,
+        autoIncrement: true,
+    },
+    walletAddress: {
+        type: DataTypes.STRING,
+        allowNull: false,
+    },
+    requestedUsername: {
+        type: DataTypes.STRING,
+    },
+    requestedEmail: {
+        type: DataTypes.STRING,
+    },
+    requestedAvatar: {
+        type: DataTypes.STRING,
+    },
+    status: {
+        type: DataTypes.ENUM("pending", "approved", "rejected"),
+        defaultValue: "pending",
+    },
+    adminNotes: {
+        type: DataTypes.TEXT,
+    }
+});
+
 // ─── Associations ─────────────────────────────
 User.hasMany(Listing, { foreignKey: "seller", sourceKey: "walletAddress" });
 Listing.belongsTo(User, { foreignKey: "seller", targetKey: "walletAddress" });
@@ -306,6 +339,9 @@ Notification.belongsTo(User, { foreignKey: "walletAddress", targetKey: "walletAd
 Escrow.hasOne(Ticket, { foreignKey: "escrowId", sourceKey: "onChainId" });
 Ticket.belongsTo(Escrow, { foreignKey: "escrowId", targetKey: "onChainId" });
 
+User.hasMany(ProfileUpdate, { foreignKey: "walletAddress", sourceKey: "walletAddress" });
+ProfileUpdate.belongsTo(User, { foreignKey: "walletAddress", targetKey: "walletAddress" });
+
 module.exports = {
     sequelize,
     User,
@@ -315,4 +351,5 @@ module.exports = {
     Notification,
     Ticket,
     TransactionLog,
+    ProfileUpdate,
 };

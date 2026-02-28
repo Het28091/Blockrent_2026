@@ -71,6 +71,11 @@
             "indexed": false
           },
           {
+            "type": "uint256",
+            "name": "deposit",
+            "indexed": false
+          },
+          {
             "type": "string",
             "name": "ipfsHash",
             "indexed": false
@@ -167,6 +172,10 @@
             "name": "_price"
           },
           {
+            "type": "uint256",
+            "name": "_deposit"
+          },
+          {
             "type": "string",
             "name": "_ipfsHash"
           },
@@ -229,6 +238,10 @@
                 "name": "price"
               },
               {
+                "type": "uint256",
+                "name": "deposit"
+              },
+              {
                 "type": "string",
                 "name": "ipfsHash"
               },
@@ -284,6 +297,10 @@
               {
                 "type": "uint256",
                 "name": "price"
+              },
+              {
+                "type": "uint256",
+                "name": "deposit"
               },
               {
                 "type": "string",
@@ -370,6 +387,10 @@
           {
             "type": "uint256",
             "name": "price"
+          },
+          {
+            "type": "uint256",
+            "name": "deposit"
           },
           {
             "type": "string",
@@ -502,6 +523,16 @@
             "type": "uint256",
             "name": "amount",
             "indexed": false
+          },
+          {
+            "type": "uint256",
+            "name": "securityDeposit",
+            "indexed": false
+          },
+          {
+            "type": "bool",
+            "name": "isRental",
+            "indexed": false
           }
         ]
       },
@@ -547,6 +578,23 @@
       {
         "type": "event",
         "anonymous": false,
+        "name": "EscrowRentalStarted",
+        "inputs": [
+          {
+            "type": "uint256",
+            "name": "id",
+            "indexed": true
+          },
+          {
+            "type": "uint256",
+            "name": "firstMonthRent",
+            "indexed": false
+          }
+        ]
+      },
+      {
+        "type": "event",
+        "anonymous": false,
         "name": "EscrowResolved",
         "inputs": [
           {
@@ -562,6 +610,23 @@
           {
             "type": "uint256",
             "name": "sellerAmount",
+            "indexed": false
+          }
+        ]
+      },
+      {
+        "type": "event",
+        "anonymous": false,
+        "name": "EscrowReturnPending",
+        "inputs": [
+          {
+            "type": "uint256",
+            "name": "id",
+            "indexed": true
+          },
+          {
+            "type": "uint256",
+            "name": "extraRentPaid",
             "indexed": false
           }
         ]
@@ -618,7 +683,33 @@
       },
       {
         "type": "function",
+        "name": "confirmInitialReceipt",
+        "constant": false,
+        "payable": false,
+        "inputs": [
+          {
+            "type": "uint256",
+            "name": "_escrowId"
+          }
+        ],
+        "outputs": []
+      },
+      {
+        "type": "function",
         "name": "confirmReceipt",
+        "constant": false,
+        "payable": false,
+        "inputs": [
+          {
+            "type": "uint256",
+            "name": "_escrowId"
+          }
+        ],
+        "outputs": []
+      },
+      {
+        "type": "function",
+        "name": "confirmReturn",
         "constant": false,
         "payable": false,
         "inputs": [
@@ -647,6 +738,10 @@
           {
             "type": "uint256",
             "name": "_price"
+          },
+          {
+            "type": "bool",
+            "name": "_isRental"
           }
         ],
         "outputs": [
@@ -711,6 +806,10 @@
             "name": "securityDeposit"
           },
           {
+            "type": "bool",
+            "name": "isRental"
+          },
+          {
             "type": "uint8",
             "name": "status"
           },
@@ -764,6 +863,10 @@
               {
                 "type": "uint256",
                 "name": "securityDeposit"
+              },
+              {
+                "type": "bool",
+                "name": "isRental"
               },
               {
                 "type": "uint8",
@@ -830,6 +933,20 @@
           {
             "type": "uint256",
             "name": "_buyerPercent"
+          }
+        ],
+        "outputs": []
+      },
+      {
+        "type": "function",
+        "name": "returnRental",
+        "constant": false,
+        "stateMutability": "payable",
+        "payable": true,
+        "inputs": [
+          {
+            "type": "uint256",
+            "name": "_escrowId"
           }
         ],
         "outputs": []

@@ -1,3 +1,11 @@
+/**
+ * Blockrent Backend Server
+ * 
+ * Main entry point for the Express.js backend.
+ * Sets up middleware, API routes, Socket.io for real-time notifications,
+ * and initializes the database and blockchain event sync.
+ */
+
 const express = require("express");
 const cors = require("cors");
 const http = require("http");
@@ -5,6 +13,7 @@ const { Server } = require("socket.io");
 const mysql = require("mysql2/promise");
 require("dotenv").config();
 
+// ─── Model & Route Imports ────────────────────────────────
 const { sequelize } = require("./models");
 const authRoutes = require("./routes/auth");
 const userRoutes = require("./routes/users");
@@ -14,22 +23,22 @@ const adminRoutes = require("./routes/admin");
 const notificationRoutes = require("./routes/notifications");
 const { startSync } = require("./services/blockchainSync");
 
+// ─── Express & Socket.io Setup ────────────────────────────
 const app = express();
 const server = http.createServer(app);
 
-// Socket.io
 const io = new Server(server, {
     cors: { origin: "*", methods: ["GET", "POST"] },
 });
 
-// Make io available to routes
+// Make io available to routes for real-time event emission
 app.set("io", io);
 
-// Middleware
+// ─── Middleware ────────────────────────────────────────────
 app.use(cors());
 app.use(express.json());
 
-// Routes
+// ─── API Routes ───────────────────────────────────────────
 app.use("/api/auth", authRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/listings", listingRoutes);
@@ -37,28 +46,25 @@ app.use("/api/auctions", auctionRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/notifications", notificationRoutes);
 
-// Health check
+// Health check endpoint
 app.get("/api/health", (req, res) => {
     res.json({ status: "ok", timestamp: new Date().toISOString() });
 });
 
-// Socket.io connection
+// ─── Socket.io Connection Handling ────────────────────────
 io.on("connection", (socket) => {
-    console.log(`🔌 Client connected: ${socket.id}`);
-
+    // When a user connects, they join a room keyed by their wallet address
     socket.on("join", (walletAddress) => {
         socket.join(walletAddress.toLowerCase());
-        console.log(`   → ${walletAddress} joined their room`);
-    });
-
-    socket.on("disconnect", () => {
-        console.log(`🔌 Client disconnected: ${socket.id}`);
     });
 });
 
-// Start
+// ─── Database Bootstrap ───────────────────────────────────
 const PORT = process.env.PORT || 5000;
 
+/**
+ * Ensures the MySQL database exists before Sequelize tries to connect.
+ */
 async function ensureDatabase() {
     const connection = await mysql.createConnection({
         host: process.env.DB_HOST || "localhost",
@@ -67,27 +73,33 @@ async function ensureDatabase() {
     });
     await connection.query(`CREATE DATABASE IF NOT EXISTS \`${process.env.DB_NAME || "BR_DB"}\`;`);
     await connection.end();
-    console.log(`✅ Database "${process.env.DB_NAME}" ensured`);
 }
 
+/**
+ * Main startup sequence:
+ * 1. Ensure DB exists
+ * 2. Authenticate Sequelize connection
+ * 3. Sync table schema
+ * 4. Start blockchain event listeners
+ * 5. Start HTTP server
+ */
 async function start() {
     try {
         await ensureDatabase();
-
         await sequelize.authenticate();
-        console.log("✅ MySQL connected");
+        console.log("Database connected");
 
         await sequelize.sync({ alter: true });
-        console.log("✅ Database tables synced");
+        console.log("Database tables synced");
 
         // Start blockchain event listener
         startSync(io);
 
         server.listen(PORT, () => {
-            console.log(`🚀 Server running on http://localhost:${PORT}`);
+            console.log(`Server running on http://localhost:${PORT}`);
         });
     } catch (error) {
-        console.error("❌ Failed to start server:", error);
+        console.error("Failed to start server:", error);
         process.exit(1);
     }
 }

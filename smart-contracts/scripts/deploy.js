@@ -66,8 +66,10 @@ async function main() {
 }
 
 main()
-    .then(() => process.exit(0))
+    .then(() => {
+        setTimeout(() => process.exit(0), 2500);
+    })
     .catch((error) => {
         console.error(error);
-        process.exit(1);
+        setTimeout(() => process.exit(1), 2500);
     });

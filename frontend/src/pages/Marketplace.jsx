@@ -1,3 +1,10 @@
+/**
+ * Marketplace Page
+ * 
+ * Displays all active listings with search and category filtering.
+ * Each listing card shows the item image, title, price, type badge, and category.
+ */
+
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { ethers } from "ethers";
@@ -91,7 +98,7 @@ export default function Marketplace() {
                 <div className="loading-page"><div className="spinner"></div></div>
             ) : filtered.length === 0 ? (
                 <div className="empty-state">
-                    <div className="empty-icon">📦</div>
+                    <div className="empty-icon"></div>
                     <h3>No listings found</h3>
                     <p>Be the first to create a listing!</p>
                     <Link to="/create" className="btn btn-primary mt-4">Create Listing</Link>

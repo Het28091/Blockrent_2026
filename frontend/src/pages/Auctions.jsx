@@ -89,7 +89,7 @@ export default function Auctions() {
 
                         return (
                             <Link
-                                to={`/auction/${auction.id}`}
+                                to={`/auction/${auction.onChainId}`}
                                 key={auction.id}
                                 className="listing-card"
                             >

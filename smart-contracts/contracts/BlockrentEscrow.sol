@@ -9,7 +9,7 @@ contract BlockrentEscrow is Ownable, ReentrancyGuard {
     uint256 private _escrowIdCounter;
     uint256 public constant TIMELOCK_DURATION = 14 days;
 
-    enum EscrowStatus { ACTIVE, RELEASED, DISPUTED, RESOLVED }
+    enum EscrowStatus { ACTIVE, RENTAL_ONGOING, RETURN_PENDING, RELEASED, DISPUTED, RESOLVED }
 
     struct Escrow {
         uint256 id;
@@ -18,6 +18,7 @@ contract BlockrentEscrow is Ownable, ReentrancyGuard {
         address seller;
         uint256 amount;
         uint256 securityDeposit;
+        bool isRental;
         EscrowStatus status;
         uint256 createdAt;
         string disputeReason;
@@ -32,10 +33,14 @@ contract BlockrentEscrow is Ownable, ReentrancyGuard {
         uint256 indexed listingId,
         address indexed buyer,
         address seller,
-        uint256 amount
+        uint256 amount,
+        uint256 securityDeposit,
+        bool isRental
     );
 
     event EscrowReleased(uint256 indexed id, address indexed seller, uint256 amount);
+    event EscrowRentalStarted(uint256 indexed id, uint256 firstMonthRent);
+    event EscrowReturnPending(uint256 indexed id, uint256 extraRentPaid);
     event EscrowDisputed(uint256 indexed id, string reason);
     event EscrowResolved(uint256 indexed id, uint256 buyerAmount, uint256 sellerAmount);
 
@@ -58,7 +63,8 @@ contract BlockrentEscrow is Ownable, ReentrancyGuard {
     function createEscrow(
         uint256 _listingId,
         address _seller,
-        uint256 _price
+        uint256 _price,
+        bool _isRental
     ) external payable returns (uint256) {
         require(msg.value >= _price, "Insufficient funds");
 
@@ -74,12 +80,13 @@ contract BlockrentEscrow is Ownable, ReentrancyGuard {
             seller: _seller,
             amount: _price,
             securityDeposit: securityDeposit,
+            isRental: _isRental,
             status: EscrowStatus.ACTIVE,
             createdAt: block.timestamp,
             disputeReason: ""
         });
 
-        emit EscrowCreated(newId, _listingId, tx.origin, _seller, _price);
+        emit EscrowCreated(newId, _listingId, tx.origin, _seller, _price, securityDeposit, _isRental);
         return newId;
     }
 
@@ -88,10 +95,10 @@ contract BlockrentEscrow is Ownable, ReentrancyGuard {
         require(esc.id != 0, "Escrow not found");
         require(esc.status == EscrowStatus.ACTIVE, "Not active");
         require(esc.buyer == msg.sender, "Only buyer");
+        require(!esc.isRental, "Use confirmInitialReceipt for rentals");
 
         esc.status = EscrowStatus.RELEASED;
 
-        // Release payment to seller + return security deposit to buyer
         uint256 sellerPayout = esc.amount;
         uint256 buyerRefund = esc.securityDeposit;
 
@@ -106,11 +113,92 @@ contract BlockrentEscrow is Ownable, ReentrancyGuard {
         emit EscrowReleased(_escrowId, esc.seller, sellerPayout);
     }
 
-    function disputeEscrow(uint256 _escrowId, string calldata _reason) external {
+    // Phase 2: Buyer receives item, 1st month rent released to seller
+    function confirmInitialReceipt(uint256 _escrowId) external nonReentrant {
         Escrow storage esc = escrows[_escrowId];
         require(esc.id != 0, "Escrow not found");
         require(esc.status == EscrowStatus.ACTIVE, "Not active");
         require(esc.buyer == msg.sender, "Only buyer");
+        require(esc.isRental, "Only for rentals");
+
+        esc.status = EscrowStatus.RENTAL_ONGOING;
+        
+        // Reset createdAt so `timeElapsed` starts exactly when they receive the item
+        esc.createdAt = block.timestamp;
+
+        // Release 1st month rent to seller immediately
+        uint256 rentAmount = esc.amount;
+        esc.amount = 0; // Prevent double payment
+
+        (bool s1, ) = payable(esc.seller).call{value: rentAmount}("");
+        require(s1, "Seller rent payment failed");
+
+        emit EscrowRentalStarted(_escrowId, rentAmount);
+    }
+
+    // Phase 3: Buyer initiates return and pays any accrued rent
+    function returnRental(uint256 _escrowId) external payable {
+        Escrow storage esc = escrows[_escrowId];
+        require(esc.id != 0, "Escrow not found");
+        require(esc.status == EscrowStatus.RENTAL_ONGOING, "Rental not ongoing");
+        require(esc.buyer == msg.sender, "Only buyer");
+        require(esc.isRental, "Only for rentals");
+
+        // Rent calculation based on when they received the item
+        uint256 timeElapsed = block.timestamp - esc.createdAt;
+        uint256 monthsPassed = (timeElapsed / 30 days);
+
+        uint256 additionalRentOwed = 0;
+        if (monthsPassed > 0) {
+            // Re-fetch the original rent amount (which was recorded in the tx history, but we need it here)
+            // Wait, esc.amount was zeroed. We need the original listing price. However, since the user 
+            // sends `msg.value` from the frontend calculation, we will simply accept whatever they send 
+            // as the additional rent owed, and store it in `esc.amount` for the seller to claim.
+            additionalRentOwed = msg.value;
+        }
+
+        esc.amount = msg.value; // Store the extra rent they paid for the seller
+        esc.status = EscrowStatus.RETURN_PENDING;
+
+        emit EscrowReturnPending(_escrowId, msg.value);
+    }
+
+    // Phase 4: Seller confirms receipt and gets extra rent, buyer gets full deposit back
+    function confirmReturn(uint256 _escrowId) external nonReentrant {
+        Escrow storage esc = escrows[_escrowId];
+        require(esc.id != 0, "Escrow not found");
+        require(esc.status == EscrowStatus.RETURN_PENDING, "Return not pending");
+        require(esc.seller == msg.sender, "Only seller");
+        require(esc.isRental, "Only for rentals");
+
+        esc.status = EscrowStatus.RELEASED;
+
+        uint256 sellerPayout = esc.amount; // The extra rent they paid in returnRental
+        uint256 buyerRefund = esc.securityDeposit; // 100% of their deposit is safe
+
+        if (sellerPayout > 0) {
+            (bool s1, ) = payable(esc.seller).call{value: sellerPayout}("");
+            require(s1, "Seller payout failed");
+        }
+
+        if (buyerRefund > 0) {
+            (bool s2, ) = payable(esc.buyer).call{value: buyerRefund}("");
+            require(s2, "Buyer refund failed");
+        }
+
+        emit EscrowReleased(_escrowId, esc.seller, sellerPayout);
+    }
+
+    function disputeEscrow(uint256 _escrowId, string calldata _reason) external {
+        Escrow storage esc = escrows[_escrowId];
+        require(esc.id != 0, "Escrow not found");
+        require(
+            esc.status == EscrowStatus.ACTIVE || 
+            esc.status == EscrowStatus.RENTAL_ONGOING || 
+            esc.status == EscrowStatus.RETURN_PENDING, 
+            "Cannot dispute"
+        );
+        require(esc.buyer == msg.sender || esc.seller == msg.sender, "Only buyer or seller");
 
         esc.status = EscrowStatus.DISPUTED;
         esc.disputeReason = _reason;

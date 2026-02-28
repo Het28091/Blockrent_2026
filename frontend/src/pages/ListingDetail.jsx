@@ -1,3 +1,11 @@
+/**
+ * Listing Detail Page
+ * 
+ * Displays full details for a single marketplace listing including images,
+ * price, seller info, and category. Handles the purchase/rental flow
+ * with on-chain transaction submission and user-friendly error handling.
+ */
+
 import { useState, useEffect } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { ethers } from "ethers";
@@ -16,7 +24,6 @@ export default function ListingDetail() {
     const [loading, setLoading] = useState(true);
     const [buying, setBuying] = useState(false);
     const [status, setStatus] = useState("");
-    const [deposit, setDeposit] = useState("0");
 
     useEffect(() => {
         api.getListing(id).then((data) => {
@@ -42,7 +49,7 @@ export default function ListingDetail() {
             setStatus("Sending transaction...");
 
             const price = ethers.BigNumber.from(listing.price);
-            const secDeposit = ethers.utils.parseEther(deposit || "0");
+            const secDeposit = listing.listingType === "sale" ? ethers.BigNumber.from(0) : ethers.BigNumber.from(listing.deposit || "0");
             const totalValue = price.add(secDeposit);
 
             const tx = await contracts.marketplace.buyListing(listing.onChainId, {
@@ -52,13 +59,29 @@ export default function ListingDetail() {
             setStatus("Waiting for confirmation...");
             await tx.wait();
 
-            setStatus("✅ Purchase complete! Funds are in escrow.");
+            setStatus(listing.listingType === "rental" ? " Rental initiated! Item is in escrow." : " Purchase complete! Funds are in escrow.");
             setTimeout(() => navigate("/dashboard"), 2000);
         } catch (error) {
             console.error(error);
-            setStatus(`❌ Error: ${error.reason || error.message}`);
+            setStatus(` Error: ${error.reason || error.message}`);
         } finally {
             setBuying(false);
+        }
+    };
+
+    const handleDeleteListing = async () => {
+        if (!window.confirm("Are you sure you want to permanently delete this hidden listing?")) return;
+
+        try {
+            setLoading(true);
+            const res = await api.deleteListing(token, listing.id);
+            if (res.error) throw new Error(res.error);
+
+            showToast("Listing deleted successfully.", "success");
+            navigate("/dashboard");
+        } catch (error) {
+            showToast(error.message || "Failed to delete listing", "error");
+            setLoading(false);
         }
     };
 
@@ -69,7 +92,7 @@ export default function ListingDetail() {
     if (!listing) {
         return (
             <div className="empty-state">
-                <div className="empty-icon">❌</div>
+                <div className="empty-icon"></div>
                 <h3>Listing not found</h3>
             </div>
         );
@@ -130,7 +153,7 @@ export default function ListingDetail() {
                     <p className="text-muted" style={{ marginBottom: "24px" }}>{listing.description}</p>
 
                     <div className="glass-card" style={{ marginBottom: "24px" }}>
-                        <div className="text-muted text-sm">Price</div>
+                        <div className="text-muted text-sm">{listing.listingType === "rental" ? "Rent per Month" : "Price"}</div>
                         <div style={{ fontSize: "2rem", fontWeight: 800 }} className="listing-card-price">
                             {formatPrice(listing.price)} ETH
                         </div>
@@ -157,21 +180,33 @@ export default function ListingDetail() {
 
                     {listing.status === "active" && !isOwner && (
                         <div className="glass-card">
-                            <h3 style={{ marginBottom: "16px" }}>Purchase with Escrow</h3>
-                            <div className="form-group">
-                                <label>Security Deposit (ETH) — optional</label>
-                                <input
-                                    className="form-input"
-                                    type="number"
-                                    step="0.01"
-                                    placeholder="0"
-                                    value={deposit}
-                                    onChange={(e) => setDeposit(e.target.value)}
-                                />
-                                <p className="text-sm text-muted mt-4">
-                                    Deposit is refunded after you confirm receipt.
-                                </p>
-                            </div>
+                            <h3 style={{ marginBottom: "16px" }}>
+                                {listing.listingType === "rental" ? "Rent with Escrow" : "Purchase with Escrow"}
+                            </h3>
+
+                            {listing.listingType === "rental" ? (
+                                <div className="form-group">
+                                    <div className="text-sm mt-2 p-3" style={{ background: "rgba(108, 92, 231, 0.1)", borderRadius: "var(--radius-sm)", border: "1px solid rgba(108, 92, 231, 0.2)" }}>
+                                        <div className="flex justify-between mb-2">
+                                            <span>First Month's Rent:</span>
+                                            <strong>{formatPrice(listing.price)} ETH</strong>
+                                        </div>
+                                        <div className="flex justify-between mb-2">
+                                            <span>Security Deposit:</span>
+                                            <strong>{formatPrice(listing.deposit)} ETH</strong>
+                                        </div>
+                                        <div className="flex justify-between pt-2 mt-2" style={{ borderTop: "1px solid rgba(255,255,255,0.1)" }}>
+                                            <span><strong>Total Initial Payment:</strong></span>
+                                            <strong style={{ color: "var(--accent-primary)" }}>
+                                                {((parseFloat(formatPrice(listing.price)) || 0) + (parseFloat(formatPrice(listing.deposit)) || 0)).toFixed(4)} ETH
+                                            </strong>
+                                        </div>
+                                        <p className="text-muted mt-3" style={{ fontSize: "0.8rem", lineHeight: "1.4" }}>
+                                            * The security deposit is held in the escrow contract and will be fully refunded to you once the item is safely returned to the owner.
+                                        </p>
+                                    </div>
+                                </div>
+                            ) : null}
 
                             {status && (
                                 <div style={{ padding: "12px", background: "var(--bg-tertiary)", borderRadius: "var(--radius-sm)", marginBottom: "16px" }}>
@@ -184,14 +219,29 @@ export default function ListingDetail() {
                                 onClick={handleBuy}
                                 disabled={buying}
                             >
-                                {buying ? "Processing..." : `Buy for ${formatPrice(listing.price)} ETH`}
+                                {buying
+                                    ? "Processing..."
+                                    : (listing.listingType === "rental"
+                                        ? `Pay ${((parseFloat(formatPrice(listing.price)) || 0) + (parseFloat(formatPrice(listing.deposit)) || 0)).toFixed(4)} ETH to Rent`
+                                        : `Buy for ${formatPrice(listing.price)} ETH`)
+                                }
                             </button>
                         </div>
                     )}
 
                     {isOwner && listing.status === "active" && (
                         <div className="glass-card text-center">
-                            <p className="text-muted">This is your listing</p>
+                            <p className="text-muted">This is your active listing.</p>
+                        </div>
+                    )}
+
+                    {isOwner && listing.status === "cancelled" && (
+                        <div className="glass-card text-center" style={{ border: "1px solid var(--danger)", background: "rgba(255, 51, 102, 0.05)" }}>
+                            <h3 style={{ color: "var(--danger)", marginBottom: "16px" }}>Listing Hidden</h3>
+                            <p className="text-muted mb-4">This listing was cancelled or hidden by an Administrator. It is no longer visible on the marketplace.</p>
+                            <button className="btn btn-danger w-full" onClick={handleDeleteListing}>
+                                Permanently Delete Listing
+                            </button>
                         </div>
                     )}
                 </div>

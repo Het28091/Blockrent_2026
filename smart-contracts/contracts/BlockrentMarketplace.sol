@@ -8,7 +8,8 @@ interface IBlockrentEscrow {
     function createEscrow(
         uint256 listingId,
         address seller,
-        uint256 price
+        uint256 price,
+        bool isRental
     ) external payable returns (uint256);
 }
 
@@ -26,6 +27,7 @@ contract BlockrentMarketplace is Ownable, ReentrancyGuard {
         string title;
         string description;
         uint256 price;
+        uint256 deposit;
         string ipfsHash;
         ListingType listingType;
         ListingStatus status;
@@ -41,6 +43,7 @@ contract BlockrentMarketplace is Ownable, ReentrancyGuard {
         address indexed seller,
         string title,
         uint256 price,
+        uint256 deposit,
         string ipfsHash,
         uint8 listingType
     );
@@ -66,6 +69,7 @@ contract BlockrentMarketplace is Ownable, ReentrancyGuard {
         string calldata _title,
         string calldata _description,
         uint256 _price,
+        uint256 _deposit,
         string calldata _ipfsHash,
         ListingType _listingType
     ) external returns (uint256) {
@@ -81,6 +85,7 @@ contract BlockrentMarketplace is Ownable, ReentrancyGuard {
             title: _title,
             description: _description,
             price: _price,
+            deposit: _deposit,
             ipfsHash: _ipfsHash,
             listingType: _listingType,
             status: ListingStatus.ACTIVE,
@@ -94,6 +99,7 @@ contract BlockrentMarketplace is Ownable, ReentrancyGuard {
             msg.sender,
             _title,
             _price,
+            _deposit,
             _ipfsHash,
             uint8(_listingType)
         );
@@ -112,10 +118,12 @@ contract BlockrentMarketplace is Ownable, ReentrancyGuard {
         listing.status = ListingStatus.SOLD;
 
         // CRITICAL FIX: Ensure the exact correct msg.value is forwarded to the Escrow contract
+        bool isRental = listing.listingType == ListingType.RENTAL;
         uint256 escrowId = escrowContract.createEscrow{value: msg.value}(
             _listingId,
             listing.seller,
-            listing.price
+            listing.price,
+            isRental
         );
 
         emit ListingSold(_listingId, msg.sender, escrowId);

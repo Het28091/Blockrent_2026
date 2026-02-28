@@ -4,7 +4,7 @@ import contractsData from "../../../shared/contracts.json";
 
 const ContractContext = createContext();
 
-export function ContractProvider({ children }) {
+function ContractProvider({ children }) {
     const [contracts, setContracts] = useState(null);
     const [provider, setProvider] = useState(null);
     const [signer, setSigner] = useState(null);
@@ -80,8 +80,10 @@ export function ContractProvider({ children }) {
     );
 }
 
-export function useContracts() {
+function useContracts() {
     const context = useContext(ContractContext);
     if (!context) throw new Error("useContracts must be inside ContractProvider");
     return context;
 }
+
+export { ContractProvider, useContracts };

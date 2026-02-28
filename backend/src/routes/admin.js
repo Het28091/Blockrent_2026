@@ -1,7 +1,7 @@
 const express = require("express");
 const router = express.Router();
 const { authMiddleware, adminMiddleware } = require("../middleware/auth");
-const { Listing, Escrow, Notification, User, Ticket, TransactionLog } = require("../models");
+const { Listing, Escrow, Notification, User, Ticket, TransactionLog, ProfileUpdate } = require("../models");
 
 // PUT /api/admin/listings/:id/moderate
 router.put(
@@ -250,6 +250,59 @@ router.delete("/logs", authMiddleware, adminMiddleware, async (req, res) => {
     } catch (error) {
         console.error("Failed to clear logs:", error);
         res.status(500).json({ error: "Failed to clear transaction logs" });
+    }
+});
+// GET /api/admin/profile-requests
+router.get("/profile-requests", authMiddleware, adminMiddleware, async (req, res) => {
+    try {
+        const requests = await ProfileUpdate.findAll({
+            where: { status: "pending" },
+            include: [{ model: User, attributes: ['username', 'email'] }],
+            order: [["createdAt", "DESC"]]
+        });
+        res.json(requests);
+    } catch (error) {
+        console.error(error);
+        res.status(500).json({ error: "Failed to get profile requests" });
+    }
+});
+
+// POST /api/admin/profile-requests/:id/resolve
+router.post("/profile-requests/:id/resolve", authMiddleware, adminMiddleware, async (req, res) => {
+    try {
+        const request = await ProfileUpdate.findByPk(req.params.id);
+        if (!request) return res.status(404).json({ error: "Request not found" });
+
+        const { action, adminNotes } = req.body; // "approve" or "reject"
+
+        request.status = action === "approve" ? "approved" : "rejected";
+        if (adminNotes) request.adminNotes = adminNotes;
+        await request.save();
+
+        if (action === "approve") {
+            const user = await User.findByPk(request.walletAddress);
+            if (user) {
+                if (request.requestedUsername) user.username = request.requestedUsername;
+                if (request.requestedEmail) user.email = request.requestedEmail;
+                if (request.requestedAvatar) user.avatar = request.requestedAvatar;
+                await user.save();
+            }
+        }
+
+        // Notify user
+        await Notification.create({
+            walletAddress: request.walletAddress,
+            type: "system",
+            title: "Profile Update " + (action === "approve" ? "Approved" : "Rejected"),
+            message: `Your profile update request has been ${action === "approve" ? "approved" : "rejected"}.`,
+        });
+
+        const io = req.app.get("io");
+        io.to(request.walletAddress).emit("notification", { type: "system", message: "Profile update resolved" });
+
+        res.json({ message: `Request ${action}d`, request });
+    } catch (error) {
+        res.status(500).json({ error: "Failed to resolve request" });
     }
 });
 

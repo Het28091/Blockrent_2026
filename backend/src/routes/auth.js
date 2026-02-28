@@ -1,3 +1,11 @@
+/**
+ * Authentication Routes (/api/auth)
+ * 
+ * Implements Sign-In with Ethereum (SIWE) authentication flow:
+ * 1. GET /nonce/:walletAddress — Generates a unique nonce for the wallet
+ * 2. POST /verify — Verifies the signed SIWE message and issues a JWT
+ */
+
 const express = require("express");
 const router = express.Router();
 const crypto = require("crypto");
@@ -5,12 +13,16 @@ const { SiweMessage } = require("siwe");
 const jwt = require("jsonwebtoken");
 const { User } = require("../models");
 
-// Generate alphanumeric nonce (EIP-4361 requires nonce = 8*( ALPHA / DIGIT ))
+/**
+ * Generate a cryptographically secure alphanumeric nonce.
+ * EIP-4361 requires nonce = 8*(ALPHA / DIGIT).
+ */
 function generateNonce() {
-    return crypto.randomBytes(16).toString("hex"); // 32 chars, alphanumeric
+    return crypto.randomBytes(16).toString("hex");
 }
 
-// GET /api/auth/nonce/:walletAddress
+// ─── GET /nonce/:walletAddress ────────────────────────────
+// Returns a fresh nonce for the given wallet. Creates the user record if new.
 router.get("/nonce/:walletAddress", async (req, res) => {
     try {
         const { walletAddress } = req.params;
@@ -32,17 +44,14 @@ router.get("/nonce/:walletAddress", async (req, res) => {
     }
 });
 
-// POST /api/auth/verify
+// ─── POST /verify ─────────────────────────────────────────
+// Verifies the SIWE signature, rotates the nonce, and issues a JWT.
 router.post("/verify", async (req, res) => {
     try {
         const { message, signature } = req.body;
 
-        console.log("📝 Verifying SIWE message...");
-
         const siweMessage = new SiweMessage(message);
         const { data: fields } = await siweMessage.verify({ signature });
-
-        console.log("✅ Signature valid for:", fields.address);
 
         const address = fields.address.toLowerCase();
         const user = await User.findByPk(address);
@@ -51,28 +60,26 @@ router.post("/verify", async (req, res) => {
             return res.status(404).json({ error: "User not found" });
         }
 
+        // Validate nonce to prevent replay attacks
         if (user.nonce !== fields.nonce) {
-            console.error("❌ Nonce mismatch:", { expected: user.nonce, got: fields.nonce });
             return res.status(401).json({ error: "Invalid nonce" });
         }
 
-        // Check if this wallet is the designated owner/admin
+        // Auto-assign admin role if wallet matches the env variable
         if (process.env.ADMIN_WALLET && address === process.env.ADMIN_WALLET.toLowerCase()) {
             user.role = "admin";
         }
 
-        // Rotate nonce (prevent replay)
+        // Rotate nonce after successful verification
         user.nonce = generateNonce();
         await user.save();
 
-        // Issue JWT
+        // Issue JWT with 24-hour expiry
         const token = jwt.sign(
             { walletAddress: address, role: user.role },
             process.env.JWT_SECRET,
             { expiresIn: "24h" }
         );
-
-        console.log("🎫 JWT issued for:", address);
 
         res.json({
             token,
@@ -82,15 +89,15 @@ router.post("/verify", async (req, res) => {
                 email: user.email,
                 avatar: user.avatar,
                 role: user.role,
+                status: user.status,
                 isNewUser: !user.username,
                 piiConsent: user.piiConsent,
             },
         });
     } catch (error) {
-        console.error("❌ Verify error:", error.message || error);
+        console.error("Verify error:", error.message || error);
         res.status(401).json({ error: "Signature verification failed" });
     }
 });
 
 module.exports = router;
-
