@@ -1,0 +1,1120 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Blockrent – System Architecture & Technical Specification</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap');
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        @page {
+            size: A4;
+            margin: 20mm 18mm;
+        }
+
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            font-size: 11pt;
+            line-height: 1.65;
+            color: #1a1a2e;
+            background: #fff;
+            padding: 40px 60px;
+            max-width: 900px;
+            margin: 0 auto;
+        }
+
+        @media print {
+            body {
+                padding: 0;
+                max-width: 100%;
+            }
+
+            .page-break {
+                page-break-before: always;
+            }
+
+            .no-break {
+                page-break-inside: avoid;
+            }
+        }
+
+        /* ── Title Page ──────────────────────── */
+        .title-page {
+            text-align: center;
+            padding: 120px 0 80px;
+            min-height: 90vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .title-page h1 {
+            font-size: 32pt;
+            font-weight: 800;
+            letter-spacing: -1px;
+            color: #0f0f23;
+            margin-bottom: 12px;
+        }
+
+        .title-page .subtitle {
+            font-size: 14pt;
+            font-weight: 400;
+            color: #555;
+            margin-bottom: 40px;
+        }
+
+        .title-page .meta {
+            font-size: 10pt;
+            color: #888;
+            line-height: 2;
+        }
+
+        .title-page .logo {
+            font-size: 48pt;
+            margin-bottom: 30px;
+            color: #6c5ce7;
+        }
+
+        /* ── Headings ────────────────────────── */
+        h2 {
+            font-size: 16pt;
+            font-weight: 700;
+            color: #0f0f23;
+            margin: 36px 0 16px;
+            padding-bottom: 6px;
+            border-bottom: 2px solid #6c5ce7;
+        }
+
+        h3 {
+            font-size: 12pt;
+            font-weight: 600;
+            color: #2d2d44;
+            margin: 24px 0 10px;
+        }
+
+        h4 {
+            font-size: 11pt;
+            font-weight: 600;
+            color: #444;
+            margin: 16px 0 8px;
+        }
+
+        p {
+            margin-bottom: 10px;
+        }
+
+        /* ── Tables ──────────────────────────── */
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 12px 0 20px;
+            font-size: 9.5pt;
+        }
+
+        th {
+            background: #f0eeff;
+            color: #2d2d44;
+            font-weight: 600;
+            text-align: left;
+            padding: 8px 10px;
+            border: 1px solid #ddd;
+        }
+
+        td {
+            padding: 6px 10px;
+            border: 1px solid #e0e0e0;
+            vertical-align: top;
+        }
+
+        tr:nth-child(even) td {
+            background: #fafafa;
+        }
+
+        /* ── Code blocks ─────────────────────── */
+        code {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 9pt;
+            background: #f4f3ff;
+            padding: 1px 5px;
+            border-radius: 3px;
+            color: #6c5ce7;
+        }
+
+        pre {
+            background: #f8f8fc;
+            border: 1px solid #e8e8f0;
+            border-radius: 6px;
+            padding: 14px 18px;
+            margin: 12px 0 20px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 8.5pt;
+            line-height: 1.7;
+            overflow-x: auto;
+            white-space: pre;
+        }
+
+        /* ── Lists ───────────────────────────── */
+        ul,
+        ol {
+            margin: 8px 0 16px 24px;
+        }
+
+        li {
+            margin-bottom: 4px;
+        }
+
+        /* ── Callouts ────────────────────────── */
+        .callout {
+            background: #f4f3ff;
+            border-left: 4px solid #6c5ce7;
+            padding: 12px 16px;
+            margin: 16px 0;
+            font-size: 10pt;
+            border-radius: 0 6px 6px 0;
+        }
+
+        .callout strong {
+            color: #6c5ce7;
+        }
+
+        /* ── Footer ──────────────────────────── */
+        .footer {
+            margin-top: 60px;
+            padding-top: 16px;
+            border-top: 1px solid #ddd;
+            font-size: 9pt;
+            color: #999;
+            text-align: center;
+        }
+
+        .accent {
+            color: #6c5ce7;
+            font-weight: 600;
+        }
+
+        .text-muted {
+            color: #888;
+        }
+
+        strong {
+            color: #1a1a2e;
+        }
+    </style>
+</head>
+
+<body>
+
+    <!-- ═══════════════════════════════════════════ TITLE PAGE ═══ -->
+    <div class="title-page">
+        <div class="logo">⬡</div>
+        <h1>Blockrent</h1>
+        <div class="subtitle">System Architecture & Technical Specification</div>
+        <div
+            style="width:80px;height:3px;background:linear-gradient(90deg,#6c5ce7,#00cec9);border-radius:2px;margin:0 auto 40px;">
+        </div>
+        <div class="meta">
+            <strong>A Decentralized Rental, Sale & Auction Platform</strong><br>
+            Built on Ethereum Smart Contracts<br><br>
+            Document Type: Academic Research Reference<br>
+            Date: February 2026<br>
+            Reverse-Engineered from Source Code
+        </div>
+    </div>
+
+    <!-- ═══════════════════════════════════════ 1. BLOCKCHAIN ═══ -->
+    <div class="page-break"></div>
+    <h2>1. Blockchain Infrastructure</h2>
+
+    <h3>1.1 Target Blockchain Network</h3>
+    <p>Blockrent is built for the <strong>Ethereum Virtual Machine (EVM)</strong>. During development and testing, it
+        runs on a <strong>local Hardhat Network node</strong>, which is a full in-process simulation of the Ethereum
+        Layer 1 mainnet.</p>
+
+    <table>
+        <tr>
+            <th>Property</th>
+            <th>Value</th>
+        </tr>
+        <tr>
+            <td>Blockchain</td>
+            <td><strong>Ethereum</strong> (EVM-compatible Layer 1)</td>
+        </tr>
+        <tr>
+            <td>Network Type</td>
+            <td>Local development node (Hardhat Network)</td>
+        </tr>
+        <tr>
+            <td>EVM Version</td>
+            <td><strong>Shanghai</strong> (default for Solidity 0.8.20)</td>
+        </tr>
+        <tr>
+            <td>RPC Endpoint</td>
+            <td><code>http://127.0.0.1:8545</code></td>
+        </tr>
+        <tr>
+            <td>Chain ID</td>
+            <td><code>31337</code> (Hardhat default)</td>
+        </tr>
+        <tr>
+            <td>Consensus</td>
+            <td>Instant auto-mining (1 tx per block)</td>
+        </tr>
+        <tr>
+            <td>Pre-funded Accounts</td>
+            <td>20 accounts × 10,000 ETH each</td>
+        </tr>
+        <tr>
+            <td>Mainnet Compatibility</td>
+            <td>100% — deployable to Mainnet, Sepolia, Polygon, Arbitrum, or any EVM chain with zero code changes</td>
+        </tr>
+    </table>
+
+    <div class="callout">
+        <strong>Key Distinction:</strong> Hardhat Network is <em>not</em> a public testnet. It is an ephemeral, local
+        Ethereum simulator that resets on each restart. The contracts are written in standard Solidity and can be
+        deployed to any EVM-compatible network by adding a network configuration to <code>hardhat.config.js</code>.
+    </div>
+
+    <h3>1.2 Development & Testing Framework</h3>
+    <table>
+        <tr>
+            <th>Tool</th>
+            <th>Version</th>
+            <th>Purpose</th>
+        </tr>
+        <tr>
+            <td>Hardhat</td>
+            <td><code>^2.22.17</code></td>
+            <td>Compilation, deployment, local EVM node</td>
+        </tr>
+        <tr>
+            <td>Hardhat Toolbox</td>
+            <td><code>^4.0.0</code></td>
+            <td>Bundled test utilities (ethers, chai, Mocha)</td>
+        </tr>
+        <tr>
+            <td>OpenZeppelin Contracts</td>
+            <td><code>^5.1.0</code></td>
+            <td>Audited security primitives</td>
+        </tr>
+    </table>
+
+    <p><strong>Solidity Compiler Configuration:</strong></p>
+    <ul>
+        <li>Version: <code>0.8.20</code></li>
+        <li>Optimizer: Enabled, <code>200</code> runs</li>
+        <li>License: MIT (SPDX identifier in all contracts)</li>
+    </ul>
+
+    <!-- ═══════════════════════════════════ 2. TECH STACK ═══ -->
+    <div class="page-break"></div>
+    <h2>2. Comprehensive Technology Stack</h2>
+
+    <h3>2.1 Smart Contract Layer</h3>
+    <table>
+        <tr>
+            <th>Component</th>
+            <th>Technology</th>
+            <th>Version</th>
+        </tr>
+        <tr>
+            <td>Language</td>
+            <td>Solidity</td>
+            <td><code>0.8.20</code></td>
+        </tr>
+        <tr>
+            <td>Framework</td>
+            <td>Hardhat</td>
+            <td><code>^2.22.17</code></td>
+        </tr>
+        <tr>
+            <td>Security Libraries</td>
+            <td>OpenZeppelin Contracts</td>
+            <td><code>^5.1.0</code></td>
+        </tr>
+        <tr>
+            <td>Token Standard</td>
+            <td>ERC-1155 (Multi-Token)</td>
+            <td>OpenZeppelin</td>
+        </tr>
+    </table>
+
+    <h3>2.2 Backend API Layer</h3>
+    <table>
+        <tr>
+            <th>Component</th>
+            <th>Technology</th>
+            <th>Version</th>
+        </tr>
+        <tr>
+            <td>Runtime</td>
+            <td>Node.js</td>
+            <td>v18+</td>
+        </tr>
+        <tr>
+            <td>Framework</td>
+            <td>Express.js</td>
+            <td><code>^5.2.1</code></td>
+        </tr>
+        <tr>
+            <td>ORM</td>
+            <td>Sequelize</td>
+            <td><code>^6.37.7</code></td>
+        </tr>
+        <tr>
+            <td>Database</td>
+            <td>MySQL</td>
+            <td>8.0</td>
+        </tr>
+        <tr>
+            <td>Database Driver</td>
+            <td>mysql2</td>
+            <td><code>^3.17.4</code></td>
+        </tr>
+        <tr>
+            <td>Web3 Library</td>
+            <td>ethers.js</td>
+            <td><code>^5.8.0</code></td>
+        </tr>
+        <tr>
+            <td>Authentication</td>
+            <td>SIWE (EIP-4361)</td>
+            <td><code>^3.0.0</code></td>
+        </tr>
+        <tr>
+            <td>Token Auth</td>
+            <td>JSON Web Token</td>
+            <td><code>^9.0.3</code></td>
+        </tr>
+        <tr>
+            <td>Real-time Transport</td>
+            <td>Socket.io</td>
+            <td><code>^4.8.3</code></td>
+        </tr>
+        <tr>
+            <td>File Upload</td>
+            <td>Multer</td>
+            <td><code>^2.0.2</code></td>
+        </tr>
+        <tr>
+            <td>HTTP Client</td>
+            <td>Axios</td>
+            <td><code>^1.13.5</code></td>
+        </tr>
+    </table>
+
+    <h3>2.3 Frontend Layer</h3>
+    <table>
+        <tr>
+            <th>Component</th>
+            <th>Technology</th>
+            <th>Version</th>
+        </tr>
+        <tr>
+            <td>UI Library</td>
+            <td>React</td>
+            <td><code>^19.2.0</code></td>
+        </tr>
+        <tr>
+            <td>Build Tool</td>
+            <td>Vite</td>
+            <td><code>^7.3.1</code></td>
+        </tr>
+        <tr>
+            <td>Routing</td>
+            <td>React Router DOM</td>
+            <td><code>^7.13.0</code></td>
+        </tr>
+        <tr>
+            <td>Web3 Library</td>
+            <td>ethers.js</td>
+            <td><code>^5.8.0</code></td>
+        </tr>
+        <tr>
+            <td>Real-time Transport</td>
+            <td>socket.io-client</td>
+            <td><code>^4.8.3</code></td>
+        </tr>
+        <tr>
+            <td>Icons</td>
+            <td>React Icons</td>
+            <td><code>^5.5.0</code></td>
+        </tr>
+        <tr>
+            <td>Linting</td>
+            <td>ESLint</td>
+            <td><code>^9.39.1</code></td>
+        </tr>
+    </table>
+
+    <h3>2.4 Decentralized Storage</h3>
+    <table>
+        <tr>
+            <th>Component</th>
+            <th>Provider</th>
+            <th>Purpose</th>
+        </tr>
+        <tr>
+            <td>IPFS Pinning</td>
+            <td>Pinata</td>
+            <td>Listing and auction image hosting</td>
+        </tr>
+        <tr>
+            <td>Gateway</td>
+            <td><code>gateway.pinata.cloud/ipfs</code></td>
+            <td>HTTPS content retrieval</td>
+        </tr>
+    </table>
+
+    <!-- ══════════════════════════════ 3. DATA STORAGE ═══ -->
+    <div class="page-break"></div>
+    <h2>3. Data Storage Architecture</h2>
+
+    <h3>3.1 On-Chain Storage (Blockchain State)</h3>
+    <p>The on-chain layer stores <strong>only</strong> the minimum data required for trustless execution. All financial
+        state, ownership records, and dispute arbitration reside on-chain in Solidity <code>struct</code> mappings.</p>
+
+    <h4>BlockrentMarketplace — Listing Struct</h4>
+    <table>
+        <tr>
+            <th>Field</th>
+            <th>Type</th>
+            <th>Purpose</th>
+        </tr>
+        <tr>
+            <td><code>id</code></td>
+            <td>uint256</td>
+            <td>Auto-incremented listing identifier</td>
+        </tr>
+        <tr>
+            <td><code>seller</code></td>
+            <td>address</td>
+            <td>Wallet address of the listing creator</td>
+        </tr>
+        <tr>
+            <td><code>title</code></td>
+            <td>string</td>
+            <td>Human-readable listing title</td>
+        </tr>
+        <tr>
+            <td><code>description</code></td>
+            <td>string</td>
+            <td>Full item description</td>
+        </tr>
+        <tr>
+            <td><code>price</code></td>
+            <td>uint256</td>
+            <td>Price in Wei</td>
+        </tr>
+        <tr>
+            <td><code>deposit</code></td>
+            <td>uint256</td>
+            <td>Security deposit in Wei (rental only)</td>
+        </tr>
+        <tr>
+            <td><code>ipfsHash</code></td>
+            <td>string</td>
+            <td>IPFS CID pointing to image metadata</td>
+        </tr>
+        <tr>
+            <td><code>listingType</code></td>
+            <td>enum</td>
+            <td>SALE (0) or RENTAL (1)</td>
+        </tr>
+        <tr>
+            <td><code>status</code></td>
+            <td>enum</td>
+            <td>ACTIVE, SOLD, or CANCELLED</td>
+        </tr>
+        <tr>
+            <td><code>createdAt</code></td>
+            <td>uint256</td>
+            <td>Block timestamp at creation</td>
+        </tr>
+    </table>
+
+    <h4>BlockrentEscrow — Escrow Struct</h4>
+    <table>
+        <tr>
+            <th>Field</th>
+            <th>Type</th>
+            <th>Purpose</th>
+        </tr>
+        <tr>
+            <td><code>id</code></td>
+            <td>uint256</td>
+            <td>Auto-incremented escrow identifier</td>
+        </tr>
+        <tr>
+            <td><code>listingId</code></td>
+            <td>uint256</td>
+            <td>Foreign key to originating listing</td>
+        </tr>
+        <tr>
+            <td><code>buyer</code></td>
+            <td>address</td>
+            <td>Buyer's wallet (via <code>tx.origin</code>)</td>
+        </tr>
+        <tr>
+            <td><code>seller</code></td>
+            <td>address</td>
+            <td>Seller's wallet</td>
+        </tr>
+        <tr>
+            <td><code>amount</code></td>
+            <td>uint256</td>
+            <td>Escrowed payment amount in Wei</td>
+        </tr>
+        <tr>
+            <td><code>securityDeposit</code></td>
+            <td>uint256</td>
+            <td>Held deposit (<code>msg.value - price</code>)</td>
+        </tr>
+        <tr>
+            <td><code>isRental</code></td>
+            <td>bool</td>
+            <td>Distinguishes sale vs. rental escrow</td>
+        </tr>
+        <tr>
+            <td><code>status</code></td>
+            <td>enum</td>
+            <td>6 states: ACTIVE → RENTAL_ONGOING → RETURN_PENDING → RELEASED / DISPUTED → RESOLVED</td>
+        </tr>
+        <tr>
+            <td><code>createdAt</code></td>
+            <td>uint256</td>
+            <td>Timestamp (reset on rental receipt)</td>
+        </tr>
+        <tr>
+            <td><code>disputeReason</code></td>
+            <td>string</td>
+            <td>Free-text dispute description</td>
+        </tr>
+    </table>
+
+    <h4>BlockrentAuction — Auction Struct</h4>
+    <table>
+        <tr>
+            <th>Field</th>
+            <th>Type</th>
+            <th>Purpose</th>
+        </tr>
+        <tr>
+            <td><code>id</code></td>
+            <td>uint256</td>
+            <td>Auto-incremented auction identifier</td>
+        </tr>
+        <tr>
+            <td><code>seller</code></td>
+            <td>address</td>
+            <td>Auctioneer's wallet</td>
+        </tr>
+        <tr>
+            <td><code>title</code></td>
+            <td>string</td>
+            <td>Auction title</td>
+        </tr>
+        <tr>
+            <td><code>ipfsHash</code></td>
+            <td>string</td>
+            <td>IPFS CID for images</td>
+        </tr>
+        <tr>
+            <td><code>minPrice</code></td>
+            <td>uint256</td>
+            <td>Reserve price in Wei</td>
+        </tr>
+        <tr>
+            <td><code>highestBid</code></td>
+            <td>uint256</td>
+            <td>Current winning bid</td>
+        </tr>
+        <tr>
+            <td><code>highestBidder</code></td>
+            <td>address</td>
+            <td>Current leading bidder</td>
+        </tr>
+        <tr>
+            <td><code>endTime</code></td>
+            <td>uint256</td>
+            <td>Auction deadline timestamp</td>
+        </tr>
+        <tr>
+            <td><code>status</code></td>
+            <td>enum</td>
+            <td>ACTIVE, ENDED, CANCELLED</td>
+        </tr>
+    </table>
+
+    <h4>BlockrentFractional — FractionalAsset Struct (ERC-1155)</h4>
+    <table>
+        <tr>
+            <th>Field</th>
+            <th>Type</th>
+            <th>Purpose</th>
+        </tr>
+        <tr>
+            <td><code>tokenId</code></td>
+            <td>uint256</td>
+            <td>ERC-1155 token identifier</td>
+        </tr>
+        <tr>
+            <td><code>creator</code></td>
+            <td>address</td>
+            <td>Asset creator</td>
+        </tr>
+        <tr>
+            <td><code>title</code></td>
+            <td>string</td>
+            <td>Asset title</td>
+        </tr>
+        <tr>
+            <td><code>totalShares</code></td>
+            <td>uint256</td>
+            <td>Total shares minted</td>
+        </tr>
+        <tr>
+            <td><code>availableShares</code></td>
+            <td>uint256</td>
+            <td>Remaining shares for sale</td>
+        </tr>
+        <tr>
+            <td><code>pricePerShare</code></td>
+            <td>uint256</td>
+            <td>Price per share in Wei</td>
+        </tr>
+    </table>
+
+    <h3>3.2 Off-Chain Storage (MySQL Database)</h3>
+    <p>The off-chain database is a <strong>read-optimized cache</strong> and <strong>extended metadata store</strong>
+        for data too expensive for on-chain storage.</p>
+
+    <table>
+        <tr>
+            <th>Model</th>
+            <th>Primary Key</th>
+            <th>Purpose</th>
+            <th>Gas Rationale</th>
+        </tr>
+        <tr>
+            <td><strong>User</strong></td>
+            <td>walletAddress</td>
+            <td>Profiles, PII, roles</td>
+            <td>Profiles never stored on-chain</td>
+        </tr>
+        <tr>
+            <td><strong>Listing</strong></td>
+            <td>Auto-ID</td>
+            <td>Cached listings + images</td>
+            <td>Images &amp; categories off-chain only</td>
+        </tr>
+        <tr>
+            <td><strong>Escrow</strong></td>
+            <td>Auto-ID</td>
+            <td>Cached escrow state</td>
+            <td>Mirrors on-chain for fast queries</td>
+        </tr>
+        <tr>
+            <td><strong>Auction</strong></td>
+            <td>Auto-ID</td>
+            <td>Cached auctions + images</td>
+            <td>Description &amp; images off-chain</td>
+        </tr>
+        <tr>
+            <td><strong>Notification</strong></td>
+            <td>Auto-ID</td>
+            <td>Per-user notification feed</td>
+            <td>Entirely off-chain</td>
+        </tr>
+        <tr>
+            <td><strong>TransactionLog</strong></td>
+            <td>Auto-ID</td>
+            <td>Audit trail</td>
+            <td>Parsed from on-chain events</td>
+        </tr>
+        <tr>
+            <td><strong>Ticket</strong></td>
+            <td>Auto-ID</td>
+            <td>Support tickets</td>
+            <td>Admin workflow only</td>
+        </tr>
+        <tr>
+            <td><strong>ProfileUpdate</strong></td>
+            <td>Auto-ID</td>
+            <td>Change request queue</td>
+            <td>Admin approval flow</td>
+        </tr>
+    </table>
+
+    <!-- ══════════════════════════ 4. SMART CONTRACTS ═══ -->
+    <div class="page-break"></div>
+    <h2>4. Smart Contract Architecture</h2>
+
+    <h3>4.1 Contract Inheritance Hierarchy</h3>
+    <pre>
+BlockrentMarketplace ──► Ownable (OZ v5) + ReentrancyGuard (OZ v5)
+BlockrentEscrow      ──► Ownable (OZ v5) + ReentrancyGuard (OZ v5)
+BlockrentAuction     ──► Ownable (OZ v5) + ReentrancyGuard (OZ v5)
+BlockrentFractional  ──► ERC1155 (OZ v5) + ERC1155Holder + Ownable + ReentrancyGuard
+</pre>
+
+    <h3>4.2 Inter-Contract Communication</h3>
+    <p>The Marketplace holds a reference to the Escrow via the <code>IBlockrentEscrow</code> interface. When
+        <code>buyListing()</code> is called, the Marketplace forwards the buyer's <code>msg.value</code> to
+        <code>Escrow.createEscrow{value}()</code>. The Escrow calculates
+        <code>securityDeposit = msg.value - price</code> internally.</p>
+
+    <h3>4.3 Security Patterns</h3>
+    <table>
+        <tr>
+            <th>Pattern</th>
+            <th>Contract(s)</th>
+            <th>Implementation</th>
+        </tr>
+        <tr>
+            <td><strong>ReentrancyGuard</strong></td>
+            <td>All 4</td>
+            <td><code>nonReentrant</code> on ETH-transferring functions</td>
+        </tr>
+        <tr>
+            <td><strong>Ownable</strong></td>
+            <td>All 4</td>
+            <td>Admin-only configuration functions</td>
+        </tr>
+        <tr>
+            <td><strong>Withdrawal Pattern</strong></td>
+            <td>Auction</td>
+            <td>Outbid funds in <code>pendingReturns</code> mapping</td>
+        </tr>
+        <tr>
+            <td><strong>Checks-Effects-Interactions</strong></td>
+            <td>All</td>
+            <td>State updated before external calls</td>
+        </tr>
+        <tr>
+            <td><strong>Timelock</strong></td>
+            <td>Escrow</td>
+            <td>14-day auto-release via <code>timelockRelease()</code></td>
+        </tr>
+    </table>
+
+    <h3>4.4 Standards Implemented</h3>
+    <table>
+        <tr>
+            <th>Standard</th>
+            <th>Contract</th>
+            <th>Usage</th>
+        </tr>
+        <tr>
+            <td><strong>ERC-1155</strong></td>
+            <td>BlockrentFractional</td>
+            <td>Fractional ownership as multi-tokens</td>
+        </tr>
+        <tr>
+            <td><strong>EIP-4361 (SIWE)</strong></td>
+            <td>Backend auth flow</td>
+            <td>Sign-In with Ethereum</td>
+        </tr>
+    </table>
+
+    <h3>4.5 Core Functions</h3>
+
+    <h4>BlockrentMarketplace (170 LOC)</h4>
+    <table>
+        <tr>
+            <th>Function</th>
+            <th>Mutability</th>
+            <th>Purpose</th>
+        </tr>
+        <tr>
+            <td><code>createListing()</code></td>
+            <td>state-changing</td>
+            <td>Create a sale or rental listing</td>
+        </tr>
+        <tr>
+            <td><code>buyListing()</code></td>
+            <td>payable</td>
+            <td>Purchase listing → creates escrow</td>
+        </tr>
+        <tr>
+            <td><code>cancelListing()</code></td>
+            <td>state-changing</td>
+            <td>Cancel an active listing</td>
+        </tr>
+        <tr>
+            <td><code>getActiveListings()</code></td>
+            <td>view</td>
+            <td>Return all ACTIVE listings</td>
+        </tr>
+    </table>
+
+    <h4>BlockrentEscrow (268 LOC)</h4>
+    <table>
+        <tr>
+            <th>Function</th>
+            <th>Mutability</th>
+            <th>Purpose</th>
+        </tr>
+        <tr>
+            <td><code>createEscrow()</code></td>
+            <td>payable</td>
+            <td>Initialize escrow (called by Marketplace)</td>
+        </tr>
+        <tr>
+            <td><code>confirmReceipt()</code></td>
+            <td>nonReentrant</td>
+            <td>Buyer confirms sale → release funds</td>
+        </tr>
+        <tr>
+            <td><code>confirmInitialReceipt()</code></td>
+            <td>nonReentrant</td>
+            <td>Buyer confirms rental → release 1st month</td>
+        </tr>
+        <tr>
+            <td><code>returnRental()</code></td>
+            <td>payable</td>
+            <td>Buyer initiates return + accrued rent</td>
+        </tr>
+        <tr>
+            <td><code>confirmReturn()</code></td>
+            <td>nonReentrant</td>
+            <td>Seller confirms return → refund deposit</td>
+        </tr>
+        <tr>
+            <td><code>disputeEscrow()</code></td>
+            <td>state-changing</td>
+            <td>Either party raises a dispute</td>
+        </tr>
+        <tr>
+            <td><code>resolveDispute()</code></td>
+            <td>onlyAdmin</td>
+            <td>Admin splits funds by percentage</td>
+        </tr>
+        <tr>
+            <td><code>timelockRelease()</code></td>
+            <td>nonReentrant</td>
+            <td>Auto-release after 14 days</td>
+        </tr>
+    </table>
+
+    <h4>BlockrentAuction (180 LOC)</h4>
+    <table>
+        <tr>
+            <th>Function</th>
+            <th>Mutability</th>
+            <th>Purpose</th>
+        </tr>
+        <tr>
+            <td><code>createAuction()</code></td>
+            <td>state-changing</td>
+            <td>Create timed auction with reserve</td>
+        </tr>
+        <tr>
+            <td><code>placeBid()</code></td>
+            <td>payable</td>
+            <td>Place bid (must exceed current)</td>
+        </tr>
+        <tr>
+            <td><code>withdraw()</code></td>
+            <td>nonReentrant</td>
+            <td>Outbid bidder reclaims funds</td>
+        </tr>
+        <tr>
+            <td><code>endAuction()</code></td>
+            <td>nonReentrant</td>
+            <td>Finalize &amp; transfer to seller</td>
+        </tr>
+    </table>
+
+    <h4>BlockrentFractional (146 LOC)</h4>
+    <table>
+        <tr>
+            <th>Function</th>
+            <th>Mutability</th>
+            <th>Purpose</th>
+        </tr>
+        <tr>
+            <td><code>tokenizeAsset()</code></td>
+            <td>state-changing</td>
+            <td>Mint ERC-1155 shares to contract</td>
+        </tr>
+        <tr>
+            <td><code>buyShares()</code></td>
+            <td>payable</td>
+            <td>Purchase shares, pay creator</td>
+        </tr>
+    </table>
+
+    <!-- ══════════════════════════ 5. WORKFLOWS ═══ -->
+    <div class="page-break"></div>
+    <h2>5. System Workflow & Integration</h2>
+
+    <h3>5.1 Authentication Flow (SIWE / EIP-4361)</h3>
+    <pre>
+Frontend                        MetaMask                    Backend
+   │                               │                          │
+   │─── eth_requestAccounts ──────►│                          │
+   │◄── [wallet address] ─────────│                          │
+   │                               │                          │
+   │─── GET /api/auth/nonce/:addr ─────────────────────────►│
+   │◄── { nonce } ◄────────────────────────────────────────│
+   │                               │                          │
+   │─── personal_sign(SIWE msg) ──►│                          │
+   │◄── [signature] ──────────────│                          │
+   │                               │                          │
+   │─── POST /api/auth/verify { message, signature } ─────►│
+   │◄── { JWT token, user profile } ◄──────────────────────│
+</pre>
+
+    <h3>5.2 Listing Creation Data Flow</h3>
+    <pre>
+Frontend ── upload images ──► Backend ── pin to IPFS ──► Pinata
+                                                          │
+Frontend ── createListing(tx) ──► MetaMask ──► Hardhat (Chain)
+                                                          │
+Backend ◄── on("ListingCreated") ── blockchainSync.js ◄───┘
+   │
+   ├── Upsert to MySQL (Listing table)
+   ├── Create TransactionLog record
+   ├── Create Notification record
+   └── Emit Socket.io event to seller
+</pre>
+
+    <h3>5.3 Four-Phase Rental Escrow Flow</h3>
+    <pre>
+Phase 1: ACTIVE           Buyer pays (1st month rent + security deposit)
+                           Funds held in Escrow smart contract
+                              │
+Phase 2: RENTAL_ONGOING    Buyer calls confirmInitialReceipt()
+                           Seller receives 1st month rent immediately
+                           Deposit remains locked in contract
+                              │
+Phase 3: RETURN_PENDING    Buyer calls returnRental{value: extraRent}()
+                           Accrued rent sent with transaction
+                           Waiting for seller to inspect return
+                              │
+Phase 4: RELEASED          Seller calls confirmReturn()
+                           Seller receives accrued rent
+                           Buyer receives full deposit refund
+</pre>
+
+    <h3>5.4 Real-Time Notification Pipeline</h3>
+    <pre>
+On-chain Event ──► blockchainSync.js (ethers.js listener)
+    ├── Write to MySQL: Notification table
+    ├── Write to MySQL: TransactionLog table
+    └── Socket.io: io.to(walletAddress).emit("notification", {...})
+           │
+           └──► Frontend: NotificationContext updates badge count
+</pre>
+
+    <!-- ══════════════════════════ 6. ON vs OFF ═══ -->
+    <div class="page-break"></div>
+    <h2>6. On-Chain vs. Off-Chain Design Rationale</h2>
+
+    <table>
+        <tr>
+            <th>Data Category</th>
+            <th>Storage</th>
+            <th>Rationale</th>
+        </tr>
+        <tr>
+            <td>Fund custody &amp; payouts</td>
+            <td class="accent">On-chain</td>
+            <td>Trustless execution — funds held by smart contract</td>
+        </tr>
+        <tr>
+            <td>Listing/Escrow status</td>
+            <td class="accent">On-chain</td>
+            <td>Tamper-proof state machine enforced by <code>require()</code></td>
+        </tr>
+        <tr>
+            <td>IPFS content hashes</td>
+            <td class="accent">On-chain</td>
+            <td>Content integrity — CID guarantees immutability</td>
+        </tr>
+        <tr>
+            <td>Dispute reasons</td>
+            <td class="accent">On-chain</td>
+            <td>Non-repudiation — permanently recorded</td>
+        </tr>
+        <tr>
+            <td>User profiles</td>
+            <td>Off-chain</td>
+            <td>Gas efficiency — ~50,000+ gas per update avoided</td>
+        </tr>
+        <tr>
+            <td>Image files</td>
+            <td>IPFS</td>
+            <td>Cost — images are 100KB–5MB; on-chain costs ~640 gas/byte</td>
+        </tr>
+        <tr>
+            <td>Notifications</td>
+            <td>Off-chain</td>
+            <td>Read performance — relational DB ideal for per-user queries</td>
+        </tr>
+        <tr>
+            <td>Transaction logs</td>
+            <td>Off-chain</td>
+            <td>Query flexibility — admin filtering &amp; pagination</td>
+        </tr>
+        <tr>
+            <td>Categories &amp; tags</td>
+            <td>Off-chain</td>
+            <td>Flexibility — modifiable without contract redeployment</td>
+        </tr>
+        <tr>
+            <td>Support tickets</td>
+            <td>Off-chain</td>
+            <td>No financial impact — admin workflow only</td>
+        </tr>
+    </table>
+
+    <div class="callout">
+        <strong>Architectural Insight:</strong> The system follows a <em>"minimal on-chain, maximal off-chain"</em>
+        philosophy. The blockchain stores only what requires trustless guarantees — fund custody, ownership state,
+        content hashes, and dispute records. All other data resides in MySQL, resulting in near-zero gas overhead for
+        non-financial operations.
+    </div>
+
+    <!-- ══════════════════════════ 7. DEPLOYMENT ═══ -->
+    <h2>7. Deployment Architecture</h2>
+
+    <h3>7.1 Contract Deployment Order</h3>
+    <pre>
+1. BlockrentEscrow       → Standalone (no dependencies)
+2. BlockrentMarketplace  → Standalone, then linked to Escrow
+3. BlockrentAuction      → Standalone
+4. BlockrentFractional   → Standalone (ERC-1155)
+</pre>
+
+    <h3>7.2 ABI & Address Sharing</h3>
+    <p>The deploy script outputs <code>shared/contracts.json</code> containing all 4 contract addresses and their full
+        ABIs. Both the backend (<code>blockchainSync.js</code>) and frontend (<code>ContractContext.jsx</code>) read
+        from this single shared file.</p>
+
+    <pre>
+shared/contracts.json
+├── marketplace: { address, abi }
+├── escrow:      { address, abi }
+├── auction:     { address, abi }
+└── fractional:  { address, abi }
+</pre>
+
+    <!-- ══════════════════════════ FOOTER ═══ -->
+    <div class="footer">
+        Blockrent — System Architecture &amp; Technical Specification<br>
+        Generated from direct source code analysis &bull; February 2026
+    </div>
+
+</body>
+
+</html>

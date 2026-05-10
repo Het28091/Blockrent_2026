@@ -1,10 +1,12 @@
 import { createContext, useContext, useState, useEffect } from "react";
 import { ethers } from "ethers";
 import contractsData from "../../../shared/contracts.json";
+import { useAuth } from "./AuthContext";
 
 const ContractContext = createContext();
 
 function ContractProvider({ children }) {
+    const { account } = useAuth();
     const [contracts, setContracts] = useState(null);
     const [provider, setProvider] = useState(null);
     const [signer, setSigner] = useState(null);
@@ -17,8 +19,11 @@ function ContractProvider({ children }) {
                 let ethSigner;
 
                 if (window.ethereum) {
-                    ethProvider = new ethers.providers.Web3Provider(window.ethereum);
-                    ethSigner = ethProvider.getSigner();
+                    ethProvider = new ethers.providers.Web3Provider(window.ethereum, "any");
+                    const accounts = await window.ethereum.request({ method: "eth_accounts" });
+                    if (accounts.length > 0) {
+                        ethSigner = ethProvider.getSigner();
+                    }
                 } else {
                     ethProvider = new ethers.providers.JsonRpcProvider("http://127.0.0.1:8545");
                 }
@@ -66,12 +71,13 @@ function ContractProvider({ children }) {
 
         init();
 
-        // Re-init on account change
+        // Listeners for chain changes, account changes handled by AuthContext now
         if (window.ethereum) {
-            window.ethereum.on("accountsChanged", init);
-            window.ethereum.on("chainChanged", () => window.location.reload());
+            const handleChainChanged = () => window.location.reload();
+            window.ethereum.on("chainChanged", handleChainChanged);
+            return () => window.ethereum.removeListener("chainChanged", handleChainChanged);
         }
-    }, []);
+    }, [account]);
 
     const value = { contracts, provider, signer, loading };
 

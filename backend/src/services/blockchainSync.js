@@ -207,6 +207,12 @@ function startSync(io) {
                     escrow.status = "released";
                     await escrow.save();
 
+                    const listing = await Listing.findOne({ where: { onChainId: escrow.listingId } });
+                    if (listing) {
+                        listing.status = "released";
+                        await listing.save();
+                    }
+
                     await TransactionLog.create({
                         action: "escrow_released",
                         walletAddress: seller.toLowerCase(),
@@ -237,6 +243,12 @@ function startSync(io) {
                     escrow.status = "rental_ongoing";
                     await escrow.save();
 
+                    const listing = await Listing.findOne({ where: { onChainId: escrow.listingId } });
+                    if (listing) {
+                        listing.status = "rental_ongoing";
+                        await listing.save();
+                    }
+
                     await TransactionLog.create({
                         action: "escrow_rental_started",
                         walletAddress: escrow.seller,
@@ -266,6 +278,12 @@ function startSync(io) {
                 if (escrow) {
                     escrow.status = "return_pending";
                     await escrow.save();
+
+                    const listing = await Listing.findOne({ where: { onChainId: escrow.listingId } });
+                    if (listing) {
+                        listing.status = "return_pending";
+                        await listing.save();
+                    }
 
                     await TransactionLog.create({
                         action: "escrow_return_pending",
@@ -298,6 +316,12 @@ function startSync(io) {
                     escrow.status = "disputed";
                     escrow.disputeReason = reason;
                     await escrow.save();
+
+                    const listing = await Listing.findOne({ where: { onChainId: escrow.listingId } });
+                    if (listing) {
+                        listing.status = "disputed";
+                        await listing.save();
+                    }
 
                     await TransactionLog.create({
                         action: "escrow_disputed",
